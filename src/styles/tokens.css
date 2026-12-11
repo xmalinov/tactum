@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  --bg: #101114;
+  --surface: #1a1c21;
+  --surface-raised: #23262d;
+  --text: #eceef2;
+  --text-muted: #9aa0ad;
+  --accent: #f2c14e;
+  --accent-contrast: #101114;
+  --beat: #ffffff;
+  --danger: #e5484d;
+  --radius: 12px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-numeric: ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+/* Light theme is added in T-13 via [data-theme="light"]; selectors must not depend on this block. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  min-height: 100%;
+  display: grid;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+
+.app__title {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.app__tagline {
+  margin: 0;
+  color: var(--text-muted);
+}
