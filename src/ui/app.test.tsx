@@ -1,0 +1,42 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { App } from "./app";
+import { click, mount, press } from "./test-render";
+
+function optionWithText(container: HTMLElement, text: string): Element {
+  const option = [...container.querySelectorAll(".popover-option")].find(
+    (element) => element.textContent === text,
+  );
+  if (!option) throw new Error(`option ${text} not found`);
+  return option;
+}
+
+describe("App", () => {
+  it("renders the metronome screen", () => {
+    const { container } = mount(<App />);
+
+    expect(container.textContent).toContain("TACTUM");
+    expect(container.querySelector('[role="slider"]')).not.toBeNull();
+    expect(container.querySelectorAll(".beat-orb")).toHaveLength(4);
+    expect(container.querySelector('[aria-label="Start metronome"]')).not.toBeNull();
+  });
+
+  it("rebuilds beat orbs when the meter changes", () => {
+    const { container } = mount(<App />);
+
+    click(container.querySelector('[aria-label="Time signature"]')!);
+    click(optionWithText(container, "3/4"));
+
+    expect(container.querySelectorAll(".beat-orb")).toHaveLength(3);
+  });
+
+  it("changes BPM with the keyboard", () => {
+    const { container } = mount(<App />);
+
+    press("ArrowUp");
+    expect(container.querySelector(".bpm-number")!.textContent).toBe("121");
+
+    press("ArrowDown");
+    expect(container.querySelector(".bpm-number")!.textContent).toBe("120");
+  });
+});

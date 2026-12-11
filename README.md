@@ -26,9 +26,19 @@ npm run test:e2e
 
 - `SPEC.md` - требования, источник истины.
 - `PLAN.md` - план задач, `PROGRESS.md` - журнал состояния.
+- `docs/design.md` - спецификация визуального стиля Circular & Kinetic UI и архитектуры экрана.
+- `src/ui/app.tsx` - композиция экрана: состояние, обработчики, сборка зон.
+- `src/ui/components/` - TopBar, BeatOrbs, TempoWheel, TempoDisplay, StepButtons, SettingsCapsules, Transport, IconButton.
+- `src/ui/hooks/` - поведение интерфейса: tap tempo, удержание кнопок, клавиатура.
+- `src/ui/lib/` - чистые функции: темпы, паттерн долей, геометрия колеса.
+- `src/hooks/useMetronomeAudio.ts` - `ClickScheduler` на `AudioContext.currentTime`, синтез Wood/Pulse/Click, Wake Lock.
+- `src/styles/tokens.css` - CSS-токены палитры `#09090B` / `#FF5500` и кинетические анимации.
+- `public/icons/` - иконки PWA 192/512 и maskable.
 - `AGENTS.md` - правила работы ИИ-агентов, гейты, протокол итерации.
 - `opencode.json` - агенты OpenCode: plan, build, reviewer, designer, design-refiner.
 - `docs/guardrails.md` - журнал тупиков.
+
+Тесты лежат рядом с кодом: чистая логика в node, компоненты Preact в `happy-dom`. Правило "сначала тест" описано в `AGENTS.md`.
 
 ## Деплой
 

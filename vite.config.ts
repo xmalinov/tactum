@@ -8,7 +8,7 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg"],
+      includeAssets: ["favicon.svg", "icons/*.png"],
       manifest: {
         name: "Tactum: Precision Metronome",
         short_name: "Tactum",
@@ -16,9 +16,18 @@ export default defineConfig({
         start_url: "/tactum/",
         scope: "/tactum/",
         display: "standalone",
-        background_color: "#101114",
-        theme_color: "#101114",
-        icons: [],
+        background_color: "#09090b",
+        theme_color: "#09090b",
+        icons: [
+          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "icons/icon-maskable-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,wav}"],
