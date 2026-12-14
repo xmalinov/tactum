@@ -36,6 +36,7 @@ npm run test:e2e
 - `public/icons/` - иконки PWA 192/512 и maskable.
 - `AGENTS.md` - правила работы ИИ-агентов, гейты, протокол итерации.
 - `opencode.json` - агенты OpenCode: plan, build, reviewer, designer, design-refiner.
+- `ralph.sh` - автономный цикл по `PLAN.md` (запуск из Git Bash или WSL, логи в `.ralph-logs/`); ручные задачи T-12 и T-14 в цикл не входят.
 - `docs/guardrails.md` - журнал тупиков.
 
 Тесты лежат рядом с кодом: чистая логика в node, компоненты Preact в `happy-dom`. Правило "сначала тест" описано в `AGENTS.md`.
