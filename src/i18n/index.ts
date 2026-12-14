@@ -44,6 +44,11 @@ const en = {
   startError: "Could not start audio. Tap START again.",
   tempoUnit: "BPM",
   toneDialog: "Tone settings",
+  timer: "Timer",
+  timerDialog: "Practice timer",
+  timerValue: "Practice timer, {value}",
+  timerOff: "Off",
+  timerMinutes: "{value} min",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -92,6 +97,11 @@ const ru: Record<TranslationKey, string> = {
   startError: "Не удалось запустить звук. Нажмите СТАРТ ещё раз.",
   tempoUnit: "BPM",
   toneDialog: "Настройки тембра",
+  timer: "Таймер",
+  timerDialog: "Таймер занятия",
+  timerValue: "Таймер занятия, {value}",
+  timerOff: "Выкл",
+  timerMinutes: "{value} мин",
 };
 
 export const dictionaries: Record<Lang, Record<TranslationKey, string>> = { en, ru };

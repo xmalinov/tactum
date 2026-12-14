@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accentsOf,
   beatsOf,
   createDefaultAccents,
   nextAccent,
@@ -42,6 +43,43 @@ describe("beat accents", () => {
     expect(beatsOf("6/8")).toBe(6);
     expect(beatsOf("5/4")).toBe(5);
     expect(beatsOf("7/8")).toBe(7);
+    expect(beatsOf("8/4")).toBe(8);
+    expect(beatsOf("9/8")).toBe(9);
+    expect(beatsOf("5/4 2+3")).toBe(5);
+    expect(beatsOf("7/8 3+2+2")).toBe(7);
+  });
+
+  it("returns grouped accent presets for additive meters", () => {
+    expect(accentsOf("5/4 2+3")).toEqual(["strong", "normal", "strong", "normal", "normal"]);
+    expect(accentsOf("5/4 3+2")).toEqual(["strong", "normal", "normal", "strong", "normal"]);
+    expect(accentsOf("7/8 3+4")).toEqual([
+      "strong",
+      "normal",
+      "normal",
+      "strong",
+      "normal",
+      "normal",
+      "normal",
+    ]);
+    expect(accentsOf("7/8 4+3")).toEqual([
+      "strong",
+      "normal",
+      "normal",
+      "normal",
+      "strong",
+      "normal",
+      "normal",
+    ]);
+    expect(accentsOf("7/8 3+2+2")).toEqual([
+      "strong",
+      "normal",
+      "normal",
+      "strong",
+      "normal",
+      "strong",
+      "normal",
+    ]);
+    expect(accentsOf("4/4")).toBeNull();
   });
 });
 

@@ -39,6 +39,7 @@ export interface UseMetronomeAudioReturn {
   setSoundType: (nextSound: SoundType) => void;
   setVolume: (nextVolume: number) => void;
   setMuted: (nextMuted: boolean) => void;
+  playEndSignal: () => void;
 }
 
 export const LOOKAHEAD_SECONDS = 0.1;
@@ -145,6 +146,9 @@ export class ClickScheduler {
   private readonly scheduledClicks = new Set<ScheduledClick>();
   private pendingBeats: PendingBeat[] = [];
   private nextBeatTime = 0;
+  private segmentStartTime = 0;
+  private segmentBeatOffset = 0;
+  private segmentBpm: number | null = null;
   private beatIndex = 0;
   private running = false;
   private generation = 0;
@@ -193,7 +197,11 @@ export class ClickScheduler {
       this.lastBeatsPerBar = null;
       this.lastSubdivision = null;
       this.pendingBeats = [];
-      this.nextBeatTime = context.currentTime + START_DELAY_SECONDS;
+      const startTime = context.currentTime + START_DELAY_SECONDS;
+      this.nextBeatTime = startTime;
+      this.segmentStartTime = startTime;
+      this.segmentBeatOffset = 0;
+      this.segmentBpm = null;
       this.schedule();
       this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL_MS);
     } catch (error) {
@@ -286,13 +294,20 @@ export class ClickScheduler {
       this.pendingBeats = this.pendingBeats.filter((beat) => beat.time <= now);
       this.beatIndex = 0;
       this.nextBeatTime = resumeAt;
+      this.segmentStartTime = resumeAt;
+      this.segmentBeatOffset = 0;
+      this.segmentBpm = null;
     }
     this.lastBeatsPerBar = beatsPerBar;
     this.lastSubdivision = initial.subdivision;
 
     // A late tick must not schedule beats in the past: they would all click at once.
     if (this.nextBeatTime < now) {
-      this.nextBeatTime = now + START_DELAY_SECONDS;
+      const snapped = now + START_DELAY_SECONDS;
+      this.nextBeatTime = snapped;
+      this.segmentStartTime = snapped;
+      this.segmentBeatOffset = 0;
+      this.segmentBpm = null;
     }
 
     while (this.nextBeatTime < now + this.lookaheadSeconds) {
@@ -301,8 +316,14 @@ export class ClickScheduler {
       const beat = this.beatIndex % beats;
       const accent = settings.beatAccents[beat] ?? (beat === 0 ? "strong" : "normal");
       const isStrong = accent === "strong";
-      const beatTime = this.nextBeatTime;
       const beatInterval = beatIntervalSeconds(settings.bpm);
+      if (this.segmentBpm !== settings.bpm) {
+        this.segmentBpm = settings.bpm;
+        this.segmentStartTime = this.nextBeatTime;
+        this.segmentBeatOffset = 0;
+      }
+      // Beat times come from an anchor and an integer offset, so rounding never accumulates.
+      const beatTime = this.segmentStartTime + this.segmentBeatOffset * beatInterval;
       const step = subdivisionStepSeconds(settings.bpm, settings.subdivision);
 
       if (!settings.muted && accent !== "mute") {
@@ -318,13 +339,41 @@ export class ClickScheduler {
       }
       this.pendingBeats.push({ time: beatTime, beat, accent });
 
-      this.nextBeatTime = beatTime + beatInterval;
+      this.segmentBeatOffset += 1;
+      this.nextBeatTime = this.segmentStartTime + this.segmentBeatOffset * beatInterval;
       this.beatIndex = (beat + 1) % beats;
     }
 
     // Keep the pending UI queue bounded while rAF is paused in a background tab.
     if (this.pendingBeats.length > 32) {
       this.pendingBeats = this.pendingBeats.filter((beat) => beat.time >= now - 4);
+    }
+  }
+
+  playEndSignal(): void {
+    const context = this.context;
+    if (!context) return;
+    const start = context.currentTime + 0.01;
+    for (let index = 0; index < 3; index++) {
+      const when = start + index * 0.18;
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, when);
+      envelope.gain.setValueAtTime(0, when);
+      envelope.gain.linearRampToValueAtTime(0.25, when + 0.005);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.12);
+      oscillator.connect(envelope);
+      envelope.connect(context.destination);
+      oscillator.start(when);
+      oscillator.stop(when + 0.14);
+      const click: ScheduledClick = { time: when, source: oscillator, envelope };
+      this.scheduledClicks.add(click);
+      oscillator.onended = () => {
+        this.scheduledClicks.delete(click);
+        oscillator.disconnect();
+        envelope.disconnect();
+      };
     }
   }
 
@@ -616,6 +665,10 @@ export function useMetronomeAudio({
     setMutedState(nextMuted);
   }, []);
 
+  const playEndSignal = useCallback(() => {
+    engineRef.current?.playEndSignal();
+  }, []);
+
   useEffect(() => {
     if (!wakeLockEnabled) {
       releaseWakeLock();
@@ -662,5 +715,6 @@ export function useMetronomeAudio({
     setSoundType,
     setVolume,
     setMuted,
+    playEndSignal,
   };
 }

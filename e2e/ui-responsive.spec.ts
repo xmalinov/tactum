@@ -46,6 +46,24 @@ test("fits four timbre options in the tone popover on a 320px screen in Russian"
   expect(layout.every((option) => !option.clipped && option.inside)).toBe(true);
 });
 
+test("fits four setting capsules on a 320px screen in Russian", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Language: EN" }).click();
+
+  const layout = await page.locator(".capsule-btn").evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        clipped: element.scrollWidth > element.clientWidth,
+        inside: rect.left >= 0 && rect.right <= window.innerWidth,
+      };
+    }),
+  );
+  expect(layout).toHaveLength(4);
+  expect(layout.every((capsule) => !capsule.clipped && capsule.inside)).toBe(true);
+});
+
 test("changes BPM once when the focused wheel receives an arrow key", async ({ page }) => {
   await page.goto("./");
   const wheel = page.getByRole("slider", { name: "Tempo BPM" });

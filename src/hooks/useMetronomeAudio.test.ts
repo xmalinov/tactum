@@ -679,4 +679,41 @@ describe("ClickScheduler", () => {
     expect(beats[0]!.beat).toBe(4 % 4);
     scheduler.stop();
   });
+
+  it("holds long-term tempo accuracy within ±0.01% over three minutes at 180 bpm", async () => {
+    const { context, scheduler } = createHarness({ bpm: 180, soundType: "pulse" });
+    await scheduler.start();
+
+    const threeMinutesMs = 180_000;
+    for (let elapsed = 0; elapsed < threeMinutesMs; elapsed += 25) {
+      advance(context, 25);
+    }
+    const times = clickTimes(context);
+    const expectedBeats = Math.floor(threeMinutesMs / 1000 / (60 / 180));
+    expect(times.length).toBeGreaterThanOrEqual(expectedBeats);
+    const interval = 60 / 180;
+    for (let index = 0; index < times.length; index++) {
+      const ideal = 0.05 + index * interval;
+      const driftSeconds = Math.abs(times[index]! - ideal);
+      expect(driftSeconds).toBeLessThan(0.018);
+    }
+    scheduler.stop();
+  });
+
+  it("plays a three-beep end signal on the audio clock", async () => {
+    const { context, scheduler } = createHarness();
+    await scheduler.start();
+    advance(context, 25);
+    const before = context.oscillators.length;
+
+    scheduler.playEndSignal();
+    const signal = context.oscillators.slice(before);
+    expect(signal).toHaveLength(3);
+    const times = signal.map((oscillator) => oscillator.started!);
+    expect(times[0]).toBeCloseTo(context.currentTime + 0.01, 9);
+    expect(times[1]! - times[0]!).toBeCloseTo(0.18, 9);
+    expect(times[2]! - times[1]!).toBeCloseTo(0.18, 9);
+    expect(signal.every((oscillator) => oscillator.stopped !== null)).toBe(true);
+    scheduler.stop();
+  });
 });

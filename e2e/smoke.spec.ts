@@ -35,6 +35,22 @@ test("changes BPM and meter and restores them after reload", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Time signature, 3/4" })).toBeVisible();
 });
 
+test("selects a grouped meter and arms the practice timer", async ({ page }) => {
+  await page.goto("./");
+
+  await page.getByRole("button", { name: /^Time signature/ }).click();
+  await page.getByRole("menuitemradio", { name: "5/4 2+3", exact: true }).click();
+  await expect(page.locator(".beat-orb")).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Beat 3: strong" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Practice timer, Off" }).click();
+  const dialog = page.getByRole("dialog", { name: "Practice timer" });
+  await dialog.locator('input[type="range"]').fill("30");
+  await expect(page.getByRole("button", { name: "Practice timer, 30 min" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("switches language and adjusts timbre, volume and mute", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Language: EN" }).click();

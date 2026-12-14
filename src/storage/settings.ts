@@ -1,6 +1,7 @@
 import { clampBpm } from "../audio/timing";
 import type { BeatAccent, SoundType, Subdivision } from "../hooks/useMetronomeAudio";
 import { detectLang, type Lang } from "../i18n";
+import { clampTimerMinutes } from "../ui/lib/timer";
 import {
   type TimeSignatureOption,
   SIGNATURES,
@@ -21,6 +22,7 @@ export interface Settings {
   soundType: SoundType;
   lang: Lang;
   beatAccents: BeatAccent[];
+  timerMinutes: number;
 }
 
 export function createDefaultSettings(lang?: Lang): Settings {
@@ -35,6 +37,7 @@ export function createDefaultSettings(lang?: Lang): Settings {
     soundType: "wood",
     lang: detected,
     beatAccents: createDefaultAccents(4),
+    timerMinutes: 0,
   };
 }
 
@@ -80,6 +83,10 @@ export function validateSettings(value: unknown): Settings {
       ? Math.max(0, Math.min(1, raw.volume))
       : defaults.volume;
   const lang = raw.lang === "en" || raw.lang === "ru" ? raw.lang : defaults.lang;
+  const timerMinutes =
+    typeof raw.timerMinutes === "number" && Number.isFinite(raw.timerMinutes)
+      ? clampTimerMinutes(raw.timerMinutes)
+      : defaults.timerMinutes;
 
   return {
     bpm,
@@ -90,6 +97,7 @@ export function validateSettings(value: unknown): Settings {
     soundType,
     lang,
     beatAccents: validateAccents(raw.beatAccents, beatsOf(signature)),
+    timerMinutes,
   };
 }
 

@@ -14,15 +14,18 @@ import { TempoWheel } from "./components/TempoWheel";
 import { TopBar } from "./components/TopBar";
 import { Transport } from "./components/Transport";
 import { useKeyboardControls } from "./hooks/useKeyboardControls";
+import { useSessionTimer } from "./hooks/useSessionTimer";
 import { useTapTempo } from "./hooks/useTapTempo";
 import { canStartScreenPulse } from "./lib/motion";
 import {
   type TimeSignatureOption,
+  accentsOf,
   beatsOf,
   nextAccent,
   nextSubdivision,
   resizeAccents,
 } from "./lib/pattern";
+import { clampTimerMinutes } from "./lib/timer";
 
 export function App() {
   const [initialSettings] = useState(loadSettings);
@@ -33,6 +36,9 @@ export function App() {
   const [lang, setLang] = useState<Lang>(initialSettings.lang);
   const [wakeLockActive, setWakeLockActive] = useState(true);
   const [screenPulseEnabled, setScreenPulseEnabled] = useState(true);
+  const [timerMinutes, setTimerMinutesState] = useState(() =>
+    clampTimerMinutes(initialSettings.timerMinutes),
+  );
   const [vignetteFlashKey, setVignetteFlashKey] = useState(0);
   const lastScreenPulseAtRef = useRef(Number.NEGATIVE_INFINITY);
 
@@ -63,12 +69,14 @@ export function App() {
     currentBeat,
     pulseTick,
     startError,
+    stop,
     toggle,
     setBpm,
     setSubdivision,
     setSoundType,
     setVolume,
     setMuted,
+    playEndSignal,
   } = useMetronomeAudio({
     initialBpm: initialSettings.bpm,
     initialSubdivision: initialSettings.subdivision,
@@ -89,6 +97,16 @@ export function App() {
   const { tap, tapRippleKey } = useTapTempo(setBpm);
   useKeyboardControls({ onToggle: toggle, onStep: stepBpm });
 
+  const handleTimerExpire = useCallback(() => {
+    stop();
+    playEndSignal();
+  }, [stop, playEndSignal]);
+  const timerRemainingSeconds = useSessionTimer({
+    minutes: timerMinutes,
+    active: isPlaying,
+    onExpire: handleTimerExpire,
+  });
+
   useEffect(() => {
     saveSettings({
       bpm,
@@ -99,8 +117,9 @@ export function App() {
       soundType,
       lang,
       beatAccents,
+      timerMinutes,
     });
-  }, [bpm, signature, subdivision, volume, muted, soundType, lang, beatAccents]);
+  }, [bpm, signature, subdivision, volume, muted, soundType, lang, beatAccents, timerMinutes]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -113,8 +132,10 @@ export function App() {
 
   const handleSelectSignature = (nextSignature: TimeSignatureOption) => {
     setSignature(nextSignature);
-    setBeatAccents((previous) => resizeAccents(previous, beatsOf(nextSignature)));
+    setBeatAccents((previous) => accentsOf(nextSignature) ?? resizeAccents(previous, beatsOf(nextSignature)));
   };
+
+  const handleTimerChange = (minutes: number) => setTimerMinutesState(clampTimerMinutes(minutes));
 
   const handleOrbClick = (index: number) => {
     setBeatAccents((previous) =>
@@ -179,11 +200,15 @@ export function App() {
           soundType={soundType}
           volume={volume}
           muted={muted}
+          timerMinutes={timerMinutes}
+          timerRemainingSeconds={timerRemainingSeconds}
+          isPlaying={isPlaying}
           onSelectSignature={handleSelectSignature}
           onCycleSubdivision={handleCycleSubdivision}
           onSelectSound={handleSelectSound}
           onVolumeChange={setVolume}
           onToggleMuted={handleToggleMuted}
+          onTimerChange={handleTimerChange}
         />
       </section>
 

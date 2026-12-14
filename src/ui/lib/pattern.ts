@@ -1,14 +1,59 @@
 import type { BeatAccent, SoundType, Subdivision } from "../../hooks/useMetronomeAudio";
 import type { TranslationKey } from "../../i18n";
 
-export type TimeSignatureOption = "4/4" | "3/4" | "6/8" | "5/4" | "7/8";
+export type TimeSignatureOption =
+  | "4/4"
+  | "3/4"
+  | "6/8"
+  | "5/4"
+  | "7/8"
+  | "8/4"
+  | "9/8"
+  | "5/4 2+3"
+  | "5/4 3+2"
+  | "7/8 3+4"
+  | "7/8 4+3"
+  | "7/8 3+2+2";
 
-export const SIGNATURES: { label: TimeSignatureOption; beats: number }[] = [
+export interface SignatureOption {
+  label: TimeSignatureOption;
+  beats: number;
+  accents?: BeatAccent[];
+}
+
+export const SIGNATURES: SignatureOption[] = [
   { label: "4/4", beats: 4 },
   { label: "3/4", beats: 3 },
   { label: "6/8", beats: 6 },
   { label: "5/4", beats: 5 },
   { label: "7/8", beats: 7 },
+  { label: "8/4", beats: 8 },
+  { label: "9/8", beats: 9 },
+  {
+    label: "5/4 2+3",
+    beats: 5,
+    accents: ["strong", "normal", "strong", "normal", "normal"],
+  },
+  {
+    label: "5/4 3+2",
+    beats: 5,
+    accents: ["strong", "normal", "normal", "strong", "normal"],
+  },
+  {
+    label: "7/8 3+4",
+    beats: 7,
+    accents: ["strong", "normal", "normal", "strong", "normal", "normal", "normal"],
+  },
+  {
+    label: "7/8 4+3",
+    beats: 7,
+    accents: ["strong", "normal", "normal", "normal", "strong", "normal", "normal"],
+  },
+  {
+    label: "7/8 3+2+2",
+    beats: 7,
+    accents: ["strong", "normal", "normal", "strong", "normal", "strong", "normal"],
+  },
 ];
 
 export const SUBDIVISIONS: { value: Subdivision; symbol: string; labelKey: TranslationKey }[] = [
@@ -27,6 +72,11 @@ export const SOUND_TYPES: { value: SoundType; labelKey: TranslationKey }[] = [
 
 export function beatsOf(label: TimeSignatureOption): number {
   return SIGNATURES.find((signature) => signature.label === label)?.beats ?? 4;
+}
+
+export function accentsOf(label: TimeSignatureOption): BeatAccent[] | null {
+  const preset = SIGNATURES.find((signature) => signature.label === label)?.accents;
+  return preset ? [...preset] : null;
 }
 
 export function createDefaultAccents(beats: number): BeatAccent[] {

@@ -35,6 +35,37 @@ describe("App", () => {
     expect(container.querySelectorAll(".beat-orb")).toHaveLength(3);
   });
 
+  it("applies grouped accents for additive meters", () => {
+    const { container } = mount(<App />);
+
+    click(container.querySelector('[aria-label^="Time signature"]')!);
+    click(optionWithText(container, "5/4 2+3"));
+
+    const orbs = [...container.querySelectorAll(".beat-orb-btn")];
+    expect(orbs).toHaveLength(5);
+    expect(orbs.map((orb) => orb.getAttribute("aria-label"))).toEqual([
+      "Beat 1: strong",
+      "Beat 2: normal",
+      "Beat 3: strong",
+      "Beat 4: normal",
+      "Beat 5: normal",
+    ]);
+  });
+
+  it("sets the practice timer and saves it to storage", () => {
+    const { container } = mount(<App />);
+
+    click(container.querySelector('[aria-label="Practice timer, Off"]')!);
+    const slider = container.querySelector('#timer-popover input[type="range"]') as HTMLInputElement;
+    act(() => {
+      slider.value = "45";
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[aria-label="Practice timer, 45 min"]')).not.toBeNull();
+    expect(localStorage.getItem("tactum.settings")).toContain('"timerMinutes":45');
+  });
+
   it("changes BPM with the keyboard", () => {
     const { container } = mount(<App />);
 

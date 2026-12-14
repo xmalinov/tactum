@@ -23,6 +23,26 @@ describe("settings storage", () => {
     expect(loaded.bpm).toBe(120);
     expect(loaded.signature).toBe("4/4");
     expect(loaded.beatAccents).toEqual(["strong", "normal", "normal", "normal"]);
+    expect(loaded.timerMinutes).toBe(0);
+  });
+
+  it("restores additive meter presets and validates the timer range", () => {
+    const preset = {
+      ...createDefaultSettings("en"),
+      signature: "7/8 3+2+2" as const,
+      beatAccents: ["strong", "normal", "normal", "strong", "normal", "strong", "normal"] as (
+        | "strong"
+        | "normal"
+        | "mute"
+      )[],
+      timerMinutes: 45,
+    };
+    saveSettings(preset);
+    expect(loadSettings()).toEqual(preset);
+
+    expect(validateSettings({ timerMinutes: 500 }).timerMinutes).toBe(120);
+    expect(validateSettings({ timerMinutes: -3 }).timerMinutes).toBe(0);
+    expect(validateSettings({ timerMinutes: "soon" }).timerMinutes).toBe(0);
   });
 
   it("round-trips all settings including accents and language", () => {
@@ -35,6 +55,7 @@ describe("settings storage", () => {
       soundType: "pulse" as const,
       lang: "ru" as const,
       beatAccents: ["strong", "mute", "normal"] as ("strong" | "normal" | "mute")[],
+      timerMinutes: 25,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);

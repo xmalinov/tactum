@@ -11,11 +11,15 @@ const baseProps = {
   soundType: "wood" as const,
   volume: 0.8,
   muted: false,
+  timerMinutes: 0,
+  timerRemainingSeconds: 0,
+  isPlaying: false,
   onSelectSignature: () => {},
   onCycleSubdivision: () => {},
   onSelectSound: () => {},
   onVolumeChange: () => {},
   onToggleMuted: () => {},
+  onTimerChange: () => {},
 };
 
 describe("SettingsCapsules", () => {
@@ -41,7 +45,9 @@ describe("SettingsCapsules", () => {
     const trigger = container.querySelector('[aria-label="Time signature, 4/4"]') as HTMLElement;
     click(trigger);
     const options = container.querySelectorAll('[role="menuitemradio"]');
-    expect(options).toHaveLength(5);
+    expect(options).toHaveLength(12);
+    expect(options[5]!.textContent).toBe("8/4");
+    expect(options[11]!.textContent).toBe("7/8 3+2+2");
     expect(document.activeElement).toBe(options[0]);
     expect(options[0]!.getAttribute("aria-checked")).toBe("true");
 
@@ -129,5 +135,50 @@ describe("SettingsCapsules", () => {
 
     click(dialog.querySelector(".mute-btn")!);
     expect(onToggleMuted).toHaveBeenCalledOnce();
+  });
+
+  it("opens the practice timer dialog and changes the duration", () => {
+    const onTimerChange = vi.fn();
+    const { container } = mount(
+      <SettingsCapsules {...baseProps} onTimerChange={onTimerChange} />,
+    );
+
+    const trigger = container.querySelector('[aria-label="Practice timer, Off"]') as HTMLElement;
+    expect(trigger.textContent).toContain("Off");
+    click(trigger);
+    const dialog = container.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    const slider = dialog.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(slider);
+    expect(slider.min).toBe("0");
+    expect(slider.max).toBe("120");
+
+    act(() => {
+      slider.value = "30";
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onTimerChange).toHaveBeenCalledWith(30);
+  });
+
+  it("shows minutes when armed and a countdown while playing", () => {
+    const { container, unmount } = mount(
+      <SettingsCapsules {...baseProps} timerMinutes={30} />,
+    );
+    expect(
+      container.querySelector('[aria-label="Practice timer, 30 min"]')!.textContent,
+    ).toContain("30 min");
+    unmount();
+
+    const playing = mount(
+      <SettingsCapsules
+        {...baseProps}
+        timerMinutes={30}
+        timerRemainingSeconds={125}
+        isPlaying
+      />,
+    );
+    expect(
+      playing.container.querySelector('[aria-label="Practice timer, 2:05"]')!.textContent,
+    ).toContain("2:05");
   });
 });

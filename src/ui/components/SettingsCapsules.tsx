@@ -7,6 +7,7 @@ import {
   SUBDIVISIONS,
   SIGNATURES,
 } from "../lib/pattern";
+import { MAX_TIMER_MINUTES, formatCountdown } from "../lib/timer";
 
 export interface SettingsCapsulesProps {
   lang: Lang;
@@ -15,14 +16,18 @@ export interface SettingsCapsulesProps {
   soundType: SoundType;
   volume: number;
   muted: boolean;
+  timerMinutes: number;
+  timerRemainingSeconds: number;
+  isPlaying: boolean;
   onSelectSignature: (signature: TimeSignatureOption) => void;
   onCycleSubdivision: () => void;
   onSelectSound: (soundType: SoundType) => void;
   onVolumeChange: (volume: number) => void;
   onToggleMuted: () => void;
+  onTimerChange: (minutes: number) => void;
 }
 
-type OpenMenu = "signature" | "tone" | null;
+type OpenMenu = "signature" | "tone" | "timer" | null;
 
 export function SettingsCapsules({
   lang,
@@ -31,18 +36,24 @@ export function SettingsCapsules({
   soundType,
   volume,
   muted,
+  timerMinutes,
+  timerRemainingSeconds,
+  isPlaying,
   onSelectSignature,
   onCycleSubdivision,
   onSelectSound,
   onVolumeChange,
   onToggleMuted,
+  onTimerChange,
 }: SettingsCapsulesProps) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const signatureTriggerRef = useRef<HTMLButtonElement | null>(null);
   const toneTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const timerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const signatureMenuRef = useRef<HTMLDivElement | null>(null);
   const tonePopoverRef = useRef<HTMLDivElement | null>(null);
+  const timerPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const subdivisionInfo =
     SUBDIVISIONS.find((item) => item.value === subdivision) ?? SUBDIVISIONS[0]!;
@@ -50,10 +61,21 @@ export function SettingsCapsules({
   const subdivisionLabel = t(lang, subdivisionInfo.labelKey);
   const soundLabel = t(lang, soundInfo.labelKey);
   const volumePercent = Math.round(volume * 100);
+  const timerSettingLabel =
+    timerMinutes > 0 ? t(lang, "timerMinutes", { value: timerMinutes }) : t(lang, "timerOff");
+  const timerValueLabel =
+    timerMinutes > 0 && isPlaying
+      ? formatCountdown(timerRemainingSeconds)
+      : timerSettingLabel;
 
   useEffect(() => {
     if (!openMenu) return;
-    const trigger = openMenu === "signature" ? signatureTriggerRef.current : toneTriggerRef.current;
+    const trigger =
+      openMenu === "signature"
+        ? signatureTriggerRef.current
+        : openMenu === "tone"
+          ? toneTriggerRef.current
+          : timerTriggerRef.current;
 
     const onPointerDown = (event: Event) => {
       const root = rootRef.current;
@@ -78,11 +100,13 @@ export function SettingsCapsules({
         '[role="menuitemradio"][aria-checked="true"]',
       );
       (selected ?? signatureMenuRef.current?.querySelector<HTMLButtonElement>("button"))?.focus();
-    } else {
+    } else if (openMenu === "tone") {
       const selected = tonePopoverRef.current?.querySelector<HTMLButtonElement>(
         '.tone-option[aria-pressed="true"]',
       );
       selected?.focus();
+    } else {
+      timerPopoverRef.current?.querySelector<HTMLInputElement>("input")?.focus();
     }
 
     return () => {
@@ -158,6 +182,22 @@ export function SettingsCapsules({
         <span class="font-semibold">{soundLabel}</span>
       </button>
 
+      <button
+        ref={timerTriggerRef}
+        type="button"
+        class={`capsule-btn ${openMenu === "timer" ? "capsule-btn--open" : ""} ${
+          timerMinutes > 0 ? "capsule-btn--armed" : ""
+        }`}
+        onClick={() => setOpenMenu((open) => (open === "timer" ? null : "timer"))}
+        aria-expanded={openMenu === "timer"}
+        aria-haspopup="dialog"
+        aria-controls="timer-popover"
+        aria-label={t(lang, "timerValue", { value: timerValueLabel })}
+      >
+        <span class="capsule-label">{t(lang, "timer")}</span>
+        <span class="font-semibold tabular-nums">{timerValueLabel}</span>
+      </button>
+
       {openMenu === "signature" && (
         <div
           ref={signatureMenuRef}
@@ -230,6 +270,35 @@ export function SettingsCapsules({
           >
             {muted ? t(lang, "muted") : t(lang, "mute")}
           </button>
+        </div>
+      )}
+
+      {openMenu === "timer" && (
+        <div
+          ref={timerPopoverRef}
+          id="timer-popover"
+          class="popover-menu popover-menu--timer"
+          role="dialog"
+          aria-label={t(lang, "timerDialog")}
+        >
+          <label class="volume-control">
+            <span class="capsule-label">
+              {t(lang, "timer")}: {timerSettingLabel}
+            </span>
+            <input
+              type="range"
+              class="volume-slider"
+              min="0"
+              max={MAX_TIMER_MINUTES}
+              step="1"
+              value={timerMinutes}
+              aria-label={t(lang, "timerDialog")}
+              aria-valuetext={timerSettingLabel}
+              onInput={(event) =>
+                onTimerChange(Number((event.currentTarget as HTMLInputElement).value))
+              }
+            />
+          </label>
         </div>
       )}
     </div>
