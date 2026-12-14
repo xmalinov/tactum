@@ -619,7 +619,7 @@ describe("ClickScheduler", () => {
     expect(context.bufferSources).toHaveLength(0);
     expect(context.oscillators.length).toBeGreaterThan(0);
     expect(loader).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalled();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
     scheduler.stop();
     warn.mockRestore();
   });
