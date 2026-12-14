@@ -235,6 +235,25 @@ test("keeps inactive beat and tick outlines visible against the dark background"
   );
 });
 
+test("shows the wheel focus ring only for keyboard focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./");
+  const wheel = page.locator(".wheel-svg");
+
+  await wheel.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(wheel).toHaveCSS("outline-color", "rgb(255, 85, 0)");
+  await wheel.blur();
+
+  const box = (await wheel.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+
+  await expect(wheel).toHaveCSS("outline-style", "none");
+});
+
 test("hides tap animation when reduced motion is requested", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");

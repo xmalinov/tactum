@@ -147,6 +147,11 @@ svg {
   outline-offset: 2px;
 }
 
+/* pointer focus on SVG keeps the browser default white ring without this */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 [disabled],
 .is-disabled {
   opacity: 0.38;
