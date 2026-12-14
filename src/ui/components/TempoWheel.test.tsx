@@ -7,7 +7,7 @@ import { TempoWheel } from "./TempoWheel";
 describe("TempoWheel", () => {
   it("labels the BPM range endpoints", () => {
     const { container } = mount(
-      <TempoWheel bpm={120} isPlaying={false} pulseTick={0} onBpmChange={() => {}}>
+      <TempoWheel lang="en" bpm={120} isPlaying={false} pulseTick={0} onBpmChange={() => {}}>
         <span />
       </TempoWheel>,
     );
@@ -18,7 +18,7 @@ describe("TempoWheel", () => {
 
   it.each([30, 120, 250])("keeps the open gap stationary at %s BPM", (bpm) => {
     const { container } = mount(
-      <TempoWheel bpm={bpm} isPlaying={false} pulseTick={0} onBpmChange={() => {}}>
+      <TempoWheel lang="en" bpm={bpm} isPlaying={false} pulseTick={0} onBpmChange={() => {}}>
         <span />
       </TempoWheel>,
     );
@@ -33,7 +33,7 @@ describe("TempoWheel", () => {
   it("is keyboard-focusable and steps BPM with arrow keys", () => {
     const onBpmChange = vi.fn();
     const { container } = mount(
-      <TempoWheel bpm={120} isPlaying={false} pulseTick={0} onBpmChange={onBpmChange}>
+      <TempoWheel lang="en" bpm={120} isPlaying={false} pulseTick={0} onBpmChange={onBpmChange}>
         <span />
       </TempoWheel>,
     );
@@ -52,7 +52,7 @@ describe("TempoWheel", () => {
   it("supports Home and End as range boundaries", () => {
     const onBpmChange = vi.fn();
     const { container } = mount(
-      <TempoWheel bpm={120} isPlaying={false} pulseTick={0} onBpmChange={onBpmChange}>
+      <TempoWheel lang="en" bpm={120} isPlaying={false} pulseTick={0} onBpmChange={onBpmChange}>
         <span />
       </TempoWheel>,
     );
@@ -65,5 +65,41 @@ describe("TempoWheel", () => {
 
     expect(onBpmChange).toHaveBeenNthCalledWith(1, 30);
     expect(onBpmChange).toHaveBeenNthCalledWith(2, 250);
+  });
+
+  it("translates the slider labels", () => {
+    const { container } = mount(
+      <TempoWheel lang="ru" bpm={120} isPlaying={false} pulseTick={0} onBpmChange={() => {}}>
+        <span />
+      </TempoWheel>,
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    expect(slider.getAttribute("aria-label")).toBe("Темп BPM");
+    expect(slider.getAttribute("aria-valuetext")).toBe("120 BPM");
+  });
+
+  it("ignores a non-primary pointer when starting a drag", () => {
+    const onBpmChange = vi.fn();
+    const { container } = mount(
+      <TempoWheel lang="en" bpm={120} isPlaying={false} pulseTick={0} onBpmChange={onBpmChange}>
+        <span />
+      </TempoWheel>,
+    );
+    const slider = container.querySelector('[role="slider"]')! as SVGSVGElement;
+    slider.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 300, height: 300, right: 300, bottom: 300, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    slider.setPointerCapture = vi.fn();
+    slider.hasPointerCapture = vi.fn(() => false);
+
+    act(() => {
+      const down = new Event("pointerdown", { bubbles: true });
+      Object.assign(down, { button: 2, isPrimary: true, pointerId: 1, clientX: 250, clientY: 150 });
+      slider.dispatchEvent(down);
+      const move = new Event("pointermove", { bubbles: true });
+      Object.assign(move, { button: 0, isPrimary: true, pointerId: 1, clientX: 150, clientY: 250 });
+      slider.dispatchEvent(move);
+    });
+
+    expect(onBpmChange).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "preact/hooks";
-import { recordTap } from "../lib/pattern";
+import { recordTap } from "../../audio/timing";
 
 export function useTapTempo(onBpm: (bpm: number) => void): {
   tap: () => void;

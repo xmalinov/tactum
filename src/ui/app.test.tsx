@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "preact/test-utils";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./app";
 import { click, mount, press } from "./test-render";
 
@@ -13,6 +13,10 @@ function optionWithText(container: HTMLElement, text: string): Element {
 }
 
 describe("App", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it("renders the metronome screen", () => {
     const { container } = mount(<App />);
 
@@ -25,7 +29,7 @@ describe("App", () => {
   it("rebuilds beat orbs when the meter changes", () => {
     const { container } = mount(<App />);
 
-    click(container.querySelector('[aria-label="Time signature"]')!);
+    click(container.querySelector('[aria-label^="Time signature"]')!);
     click(optionWithText(container, "3/4"));
 
     expect(container.querySelectorAll(".beat-orb")).toHaveLength(3);
@@ -57,5 +61,15 @@ describe("App", () => {
     });
 
     expect(container.querySelector(".bpm-number")!.textContent).toBe("121");
+  });
+
+  it("switches the UI language and updates the document language", () => {
+    const { container } = mount(<App />);
+
+    click(container.querySelector('[aria-label="Language: EN"]')!);
+
+    expect(container.querySelector('[aria-label="Запустить метроном"]')).not.toBeNull();
+    expect(container.textContent).toContain("СТАРТ");
+    expect(document.documentElement.lang).toBe("ru");
   });
 });

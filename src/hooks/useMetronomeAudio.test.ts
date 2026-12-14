@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clampBpm } from "../audio/timing";
 import {
   type BeatAccent,
   type SchedulerSettings,
   ClickScheduler,
-  clampBpm,
+  HIDDEN_LOOKAHEAD_SECONDS,
+  LOOKAHEAD_SECONDS,
 } from "./useMetronomeAudio";
 
 describe("clampBpm", () => {
@@ -117,6 +119,8 @@ function createHarness(overrides: Partial<SchedulerSettings> = {}) {
     beatAccents: ["strong", "normal", "normal", "normal"],
     subdivision: 1,
     soundType: "wood",
+    volume: 1,
+    muted: false,
     ...overrides,
   };
   const beats: BeatEvent[] = [];
@@ -212,6 +216,39 @@ describe("ClickScheduler", () => {
     scheduler.stop();
   });
 
+  it("applies volume to the next clicks and keeps mute silent", async () => {
+    const { context, settings, scheduler } = createHarness({ soundType: "pulse" });
+    await scheduler.start();
+    expect(context.gains[0]!.gain.peak).toBeCloseTo(0.5, 9);
+
+    settings.volume = 0.5;
+    settings.muted = true;
+    const before = context.oscillators.length;
+    for (let i = 0; i < 80; i++) advance(context, 25);
+    expect(context.oscillators.length).toBe(before);
+
+    settings.muted = false;
+    for (let i = 0; i < 40; i++) advance(context, 25);
+    const latestPeak = context.gains[context.gains.length - 1]!.gain.peak;
+    expect(latestPeak).toBeCloseTo(0.175, 9);
+    scheduler.stop();
+  });
+
+  it("does not play subdivisions of a muted beat", async () => {
+    const { context, scheduler } = createHarness({
+      bpm: 60,
+      subdivision: 2,
+      beatAccents: ["mute", "normal"],
+      soundType: "pulse",
+    });
+    await scheduler.start();
+
+    for (let i = 0; i < 20; i++) advance(context, 25);
+
+    expect(context.oscillators).toHaveLength(0);
+    scheduler.stop();
+  });
+
   it("stops scheduling and cancels pending nodes", async () => {
     const { context, scheduler } = createHarness();
     await scheduler.start();
@@ -236,6 +273,8 @@ describe("ClickScheduler", () => {
       beatAccents: ["strong", "normal", "normal", "normal"],
       subdivision: 1,
       soundType: "pulse",
+      volume: 1,
+      muted: false,
     };
     const scheduler = new ClickScheduler(
       () => settings,
@@ -262,6 +301,8 @@ describe("ClickScheduler", () => {
       beatAccents: ["strong", "normal", "normal", "normal"],
       subdivision: 1,
       soundType: "pulse",
+      volume: 1,
+      muted: false,
     };
     const scheduler = new ClickScheduler(
       () => settings,
@@ -311,15 +352,138 @@ describe("ClickScheduler", () => {
     scheduler.stop();
   });
 
+  it("keeps scheduling through a hidden-tab timer gap when lookahead is extended", async () => {
+    const { context, scheduler } = createHarness({
+      bpm: 120,
+      subdivision: 1,
+      soundType: "pulse",
+    });
+    await scheduler.start();
+    advance(context, 25);
+    expect(clickTimes(context)).toHaveLength(1);
+
+    // Visibility change extends the buffer immediately, before the timer throttles.
+    scheduler.setLookahead(HIDDEN_LOOKAHEAD_SECONDS);
+    expect(clickTimes(context).length).toBeGreaterThanOrEqual(3);
+
+    // A one-second gap between timer ticks must still contain scheduled clicks.
+    context.currentTime += 1;
+    vi.advanceTimersByTime(25);
+    expect(clickTimes(context).length).toBeGreaterThanOrEqual(4);
+
+    scheduler.setLookahead(LOOKAHEAD_SECONDS);
+    scheduler.stop();
+  });
+
+  it("resets the bar and cancels pending clicks when the meter changes", async () => {
+    const { context, settings, beats, scheduler } = createHarness({
+      bpm: 60,
+      soundType: "pulse",
+    });
+    await scheduler.start();
+    for (let i = 0; i < 4; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+    expect(beats).toEqual([{ beat: 0, accent: "strong", isStrong: true }]);
+
+    settings.beatsPerBar = 3;
+    settings.beatAccents = ["strong", "normal", "normal"];
+    advance(context, 25);
+
+    for (let i = 0; i < 80; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+
+    expect(beats[1]).toEqual({ beat: 0, accent: "strong", isStrong: true });
+    expect(beats.every((beat) => beat.beat < 3)).toBe(true);
+    scheduler.stop();
+  });
+
+  it("resets the bar and applies the new grid when the subdivision changes", async () => {
+    const { context, settings, beats, scheduler } = createHarness({
+      bpm: 60,
+      soundType: "pulse",
+    });
+    await scheduler.start();
+    for (let i = 0; i < 4; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+
+    settings.subdivision = 2;
+    advance(context, 25);
+    for (let i = 0; i < 80; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+
+    expect(beats[1]).toEqual({ beat: 0, accent: "strong", isStrong: true });
+    const times = clickTimes(context);
+    const newBarStart = times.find((time) => time > 1);
+    expect(newBarStart).toBeCloseTo(1.05, 9);
+    const nextClick = times.find((time) => time > newBarStart! + 0.01);
+    expect(nextClick).toBeCloseTo(1.55, 9);
+    scheduler.stop();
+  });
+
+  it("cancels a scheduled future beat and starts the new bar in its place", async () => {
+    const { context, settings, beats, scheduler } = createHarness({
+      bpm: 60,
+      soundType: "pulse",
+    });
+    await scheduler.start();
+    for (let i = 0; i < 40; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+    // At 1.0 s the next beat at 1.05 s is already inside the lookahead window.
+    const before = context.oscillators.length;
+    expect(context.oscillators[before - 1]!.started).toBeCloseTo(1.05, 9);
+
+    settings.beatsPerBar = 3;
+    settings.beatAccents = ["strong", "normal", "normal"];
+    advance(context, 25);
+    expect(context.oscillators[before - 1]!.stopped).toBe(0);
+
+    for (let i = 0; i < 80; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
+
+    expect(beats[0]).toEqual({ beat: 0, accent: "strong", isStrong: true });
+    expect(beats[1]).toEqual({ beat: 0, accent: "strong", isStrong: true });
+    scheduler.stop();
+  });
+
   it("emits beat events with accent information", async () => {
     const { context, beats, scheduler } = createHarness();
     await scheduler.start();
 
-    for (let i = 0; i < 120; i++) advance(context, 25);
+    for (let i = 0; i < 120; i++) {
+      advance(context, 25);
+      scheduler.poll();
+    }
 
     expect(beats.length).toBeGreaterThanOrEqual(3);
     expect(beats[0]).toEqual({ beat: 0, accent: "strong", isStrong: true });
     expect(beats[1]).toEqual({ beat: 1, accent: "normal", isStrong: false });
+    scheduler.stop();
+  });
+
+  it("drops stale beats after a stall and emits only the latest due beat", async () => {
+    const { context, beats, settings, scheduler } = createHarness({ bpm: 250 });
+    settings.subdivision = 1;
+    await scheduler.start();
+
+    // Let several beats accumulate as due without polling.
+    context.currentTime += 1;
+    vi.advanceTimersByTime(25);
+    scheduler.poll();
+
+    expect(beats).toHaveLength(1);
+    expect(beats[0]!.beat).toBe(4 % 4);
     scheduler.stop();
   });
 });

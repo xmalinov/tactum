@@ -1,5 +1,6 @@
-export const MIN_BPM = 30;
-export const MAX_BPM = 250;
+import { MAX_BPM, MIN_BPM } from "../../audio/timing";
+
+export { MAX_BPM, MIN_BPM };
 
 export function getItalianTempo(bpm: number): string {
   if (bpm < 60) return "LARGO";

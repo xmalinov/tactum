@@ -1,0 +1,74 @@
+import { expect, test } from "@playwright/test";
+
+test("starts and stops with the button and Space", async ({ page }) => {
+  await page.goto("./");
+  const start = page.getByRole("button", { name: "Start metronome" });
+  await expect(start).toBeVisible();
+
+  await start.click();
+  await expect(page.getByRole("button", { name: "Stop metronome" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop metronome" }).click();
+  await expect(start).toBeVisible();
+
+  await page.getByRole("slider", { name: "Tempo BPM" }).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Stop metronome" })).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(start).toBeVisible();
+});
+
+test("changes BPM and meter and restores them after reload", async ({ page }) => {
+  await page.goto("./");
+  const wheel = page.getByRole("slider", { name: "Tempo BPM" });
+  await wheel.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".bpm-number")).toHaveText("121");
+
+  await page.getByRole("button", { name: /^Time signature/ }).click();
+  await page.getByRole("menuitemradio", { name: "3/4", exact: true }).click();
+  await expect(page.locator(".beat-orb")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Time signature, 3/4" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".bpm-number")).toHaveText("121");
+  await expect(page.locator(".beat-orb")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Time signature, 3/4" })).toBeVisible();
+});
+
+test("switches language and adjusts timbre, volume and mute", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Language: EN" }).click();
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect(page.getByRole("button", { name: "Запустить метроном" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Тембр, Дерево" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Импульс" }).click();
+  await dialog.locator('input[type="range"]').fill("40");
+  await dialog.getByRole("button", { name: "Без звука" }).click();
+  await expect(dialog.getByRole("button", { name: "Выключен" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("registers a service worker and loads offline after the first visit", async ({
+  page,
+  context,
+}) => {
+  await page.goto("./");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+  await context.setOffline(true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Start metronome" })).toBeVisible();
+  await context.setOffline(false);
+});

@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import {
+  beatIntervalSeconds,
+  clampBpm,
+  subdivisionStepSeconds,
+} from "../audio/timing";
 
 export type SoundType = "wood" | "pulse" | "click";
 export type Subdivision = 1 | 2 | 3 | 4;
@@ -8,6 +13,8 @@ export interface UseMetronomeAudioOptions {
   initialBpm?: number;
   initialSubdivision?: Subdivision;
   initialSoundType?: SoundType;
+  initialVolume?: number;
+  initialMuted?: boolean;
   beatsPerBar: number;
   beatAccents: BeatAccent[];
   wakeLockEnabled?: boolean;
@@ -19,23 +26,25 @@ export interface UseMetronomeAudioReturn {
   bpm: number;
   subdivision: Subdivision;
   soundType: SoundType;
+  volume: number;
+  muted: boolean;
   currentBeat: number;
   pulseTick: number;
+  startError: boolean;
   start: () => void;
   stop: () => void;
   toggle: () => void;
   setBpm: (nextBpm: number | ((prev: number) => number)) => void;
   setSubdivision: (nextSub: Subdivision) => void;
   setSoundType: (nextSound: SoundType) => void;
+  setVolume: (nextVolume: number) => void;
+  setMuted: (nextMuted: boolean) => void;
 }
 
 export const LOOKAHEAD_SECONDS = 0.1;
+export const HIDDEN_LOOKAHEAD_SECONDS = 1.5;
 export const SCHEDULER_INTERVAL_MS = 25;
 const START_DELAY_SECONDS = 0.05;
-
-export function clampBpm(value: number): number {
-  return Math.max(30, Math.min(250, Math.round(value)));
-}
 
 export interface SchedulerSettings {
   bpm: number;
@@ -43,6 +52,8 @@ export interface SchedulerSettings {
   beatAccents: BeatAccent[];
   subdivision: Subdivision;
   soundType: SoundType;
+  volume: number;
+  muted: boolean;
 }
 
 type ClickLevel = "accent" | "beat" | "sub";
@@ -58,6 +69,18 @@ interface Timbre {
   decay: number;
   gain: number;
   partials: TimbrePartial[];
+}
+
+interface ScheduledClick {
+  time: number;
+  oscillator: OscillatorNode;
+  envelope: GainNode;
+}
+
+interface PendingBeat {
+  time: number;
+  beat: number;
+  accent: BeatAccent;
 }
 
 const TIMBRES: Record<SoundType, Timbre> = {
@@ -91,12 +114,15 @@ const TIMBRES: Record<SoundType, Timbre> = {
 export class ClickScheduler {
   private context: AudioContext | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private readonly uiTimers = new Set<ReturnType<typeof setTimeout>>();
-  private readonly oscillators = new Set<OscillatorNode>();
+  private readonly scheduledClicks = new Set<ScheduledClick>();
+  private pendingBeats: PendingBeat[] = [];
   private nextBeatTime = 0;
   private beatIndex = 0;
   private running = false;
   private generation = 0;
+  private lookaheadSeconds = LOOKAHEAD_SECONDS;
+  private lastBeatsPerBar: number | null = null;
+  private lastSubdivision: Subdivision | null = null;
 
   constructor(
     private readonly readSettings: () => SchedulerSettings,
@@ -108,6 +134,13 @@ export class ClickScheduler {
     return this.running;
   }
 
+  setLookahead(seconds: number): void {
+    const next = Math.max(LOOKAHEAD_SECONDS, seconds);
+    if (next === this.lookaheadSeconds) return;
+    this.lookaheadSeconds = next;
+    if (this.running) this.schedule();
+  }
+
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
@@ -117,6 +150,9 @@ export class ClickScheduler {
       if (context.state !== "running") await context.resume();
       if (!this.running || generation !== this.generation) return;
       this.beatIndex = 0;
+      this.lastBeatsPerBar = null;
+      this.lastSubdivision = null;
+      this.pendingBeats = [];
       this.nextBeatTime = context.currentTime + START_DELAY_SECONDS;
       this.schedule();
       this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL_MS);
@@ -135,17 +171,8 @@ export class ClickScheduler {
       clearInterval(this.timer);
       this.timer = null;
     }
-    for (const id of this.uiTimers) clearTimeout(id);
-    this.uiTimers.clear();
-    for (const oscillator of this.oscillators) {
-      try {
-        oscillator.stop();
-      } catch {
-        // already stopped or never started
-      }
-      oscillator.disconnect();
-    }
-    this.oscillators.clear();
+    this.pendingBeats = [];
+    this.cancelClicks(Number.NEGATIVE_INFINITY);
   }
 
   dispose(): void {
@@ -155,59 +182,109 @@ export class ClickScheduler {
     if (context) void context.close().catch(() => undefined);
   }
 
+  /** Emits the latest beat whose audio time has passed, dropping stale bursts. */
+  poll(): void {
+    const context = this.context;
+    if (!context || !this.running) return;
+
+    const now = context.currentTime;
+    let latest: PendingBeat | null = null;
+    while (this.pendingBeats.length > 0 && this.pendingBeats[0]!.time <= now) {
+      latest = this.pendingBeats.shift() ?? null;
+    }
+    if (latest) {
+      this.emitBeat(latest.beat, latest.accent, latest.accent === "strong");
+    }
+  }
+
   private schedule(): void {
     const context = this.context;
     if (!context || !this.running) return;
 
     const now = context.currentTime;
+    const initial = this.readSettings();
+    const beatsPerBar = Math.max(1, initial.beatsPerBar);
+    const gridChanged =
+      this.lastBeatsPerBar !== null &&
+      (this.lastBeatsPerBar !== beatsPerBar || this.lastSubdivision !== initial.subdivision);
+
+    if (gridChanged) {
+      const nextPending = this.pendingBeats.find((beat) => beat.time > now);
+      const resumeAt = nextPending?.time ?? this.nextBeatTime;
+      this.cancelClicks(now);
+      this.pendingBeats = this.pendingBeats.filter((beat) => beat.time <= now);
+      this.beatIndex = 0;
+      this.nextBeatTime = resumeAt;
+    }
+    this.lastBeatsPerBar = beatsPerBar;
+    this.lastSubdivision = initial.subdivision;
+
     // A late tick must not schedule beats in the past: they would all click at once.
     if (this.nextBeatTime < now) {
       this.nextBeatTime = now + START_DELAY_SECONDS;
     }
 
-    while (this.nextBeatTime < now + LOOKAHEAD_SECONDS) {
+    while (this.nextBeatTime < now + this.lookaheadSeconds) {
       const settings = this.readSettings();
       const beats = Math.max(1, settings.beatsPerBar);
       const beat = this.beatIndex % beats;
       const accent = settings.beatAccents[beat] ?? (beat === 0 ? "strong" : "normal");
       const isStrong = accent === "strong";
       const beatTime = this.nextBeatTime;
-      const subdivision = settings.subdivision;
-      const beatInterval = 60 / clampBpm(settings.bpm);
-      const step = beatInterval / subdivision;
+      const beatInterval = beatIntervalSeconds(settings.bpm);
+      const step = subdivisionStepSeconds(settings.bpm, settings.subdivision);
 
-      if (accent !== "mute") {
-        this.playClick(beatTime, settings.soundType, isStrong ? "accent" : "beat");
+      if (!settings.muted && accent !== "mute") {
+        this.playClick(beatTime, settings.soundType, isStrong ? "accent" : "beat", settings.volume);
+        for (let sub = 1; sub < settings.subdivision; sub++) {
+          this.playClick(
+            beatTime + sub * step,
+            settings.soundType,
+            "sub",
+            settings.volume,
+          );
+        }
       }
-      for (let sub = 1; sub < subdivision; sub++) {
-        this.playClick(beatTime + sub * step, settings.soundType, "sub");
-      }
-      this.queueBeatEvent(beatTime, beat, accent);
+      this.pendingBeats.push({ time: beatTime, beat, accent });
 
       this.nextBeatTime = beatTime + beatInterval;
       this.beatIndex = (beat + 1) % beats;
     }
+
+    // Keep the pending UI queue bounded while rAF is paused in a background tab.
+    if (this.pendingBeats.length > 32) {
+      this.pendingBeats = this.pendingBeats.filter((beat) => beat.time >= now - 4);
+    }
   }
 
-  private queueBeatEvent(time: number, beat: number, accent: BeatAccent): void {
-    const context = this.context;
-    if (!context) return;
-
-    const delay = Math.max(0, (time - context.currentTime) * 1000);
-    const id = setTimeout(() => {
-      this.uiTimers.delete(id);
-      if (this.running) this.emitBeat(beat, accent, accent === "strong");
-    }, delay);
-    this.uiTimers.add(id);
+  private cancelClicks(afterTime: number): void {
+    for (const click of this.scheduledClicks) {
+      if (click.time <= afterTime) continue;
+      this.scheduledClicks.delete(click);
+      try {
+        click.oscillator.stop();
+      } catch {
+        // already stopped or never started
+      }
+      click.oscillator.disconnect();
+      click.envelope.disconnect();
+    }
   }
 
-  private playClick(time: number, soundType: SoundType, level: ClickLevel): void {
+  private playClick(
+    time: number,
+    soundType: SoundType,
+    level: ClickLevel,
+    volume: number,
+  ): void {
     const context = this.context;
     if (!context) return;
 
     const timbre = TIMBRES[soundType];
     const pitch = level === "accent" ? 1.5 : level === "sub" ? 0.8 : 1;
-    const amplitude = timbre.gain * (level === "accent" ? 1 : level === "sub" ? 0.35 : 0.7);
+    const levelGain = level === "accent" ? 1 : level === "sub" ? 0.35 : 0.7;
+    const amplitude = timbre.gain * levelGain * Math.max(0, Math.min(1, volume));
+    if (amplitude <= 0) return;
     const when = Math.max(time, context.currentTime);
 
     for (const partial of timbre.partials) {
@@ -222,9 +299,11 @@ export class ClickScheduler {
       envelope.connect(context.destination);
       oscillator.start(when);
       oscillator.stop(when + timbre.decay + 0.02);
-      this.oscillators.add(oscillator);
+
+      const click: ScheduledClick = { time: when, oscillator, envelope };
+      this.scheduledClicks.add(click);
       oscillator.onended = () => {
-        this.oscillators.delete(oscillator);
+        this.scheduledClicks.delete(click);
         oscillator.disconnect();
         envelope.disconnect();
       };
@@ -232,10 +311,17 @@ export class ClickScheduler {
   }
 }
 
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(0, Math.min(1, value));
+}
+
 export function useMetronomeAudio({
   initialBpm = 120,
   initialSubdivision = 1,
   initialSoundType = "wood",
+  initialVolume = 1,
+  initialMuted = false,
   beatsPerBar,
   beatAccents,
   wakeLockEnabled = true,
@@ -245,12 +331,17 @@ export function useMetronomeAudio({
   const [bpm, setBpmState] = useState(() => clampBpm(initialBpm));
   const [subdivision, setSubdivisionState] = useState<Subdivision>(initialSubdivision);
   const [soundType, setSoundTypeState] = useState<SoundType>(initialSoundType);
+  const [volume, setVolumeState] = useState(() => clampVolume(initialVolume));
+  const [muted, setMutedState] = useState(initialMuted);
   const [currentBeat, setCurrentBeat] = useState<number>(-1);
   const [pulseTick, setPulseTick] = useState(0);
+  const [startError, setStartError] = useState(false);
 
   const bpmRef = useRef(bpm);
   const subdivisionRef = useRef(subdivision);
   const soundTypeRef = useRef(soundType);
+  const volumeRef = useRef(volume);
+  const mutedRef = useRef(muted);
   const beatsPerBarRef = useRef(beatsPerBar);
   const beatAccentsRef = useRef(beatAccents);
   const onBeatRef = useRef(onBeat);
@@ -259,10 +350,13 @@ export function useMetronomeAudio({
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const wakeLockPendingRef = useRef(false);
   const engineRef = useRef<ClickScheduler | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   bpmRef.current = bpm;
   subdivisionRef.current = subdivision;
   soundTypeRef.current = soundType;
+  volumeRef.current = volume;
+  mutedRef.current = muted;
   beatsPerBarRef.current = beatsPerBar;
   beatAccentsRef.current = beatAccents;
   onBeatRef.current = onBeat;
@@ -278,6 +372,8 @@ export function useMetronomeAudio({
           beatAccents: beatAccentsRef.current,
           subdivision: subdivisionRef.current,
           soundType: soundTypeRef.current,
+          volume: volumeRef.current,
+          muted: mutedRef.current,
         }),
         (beat, accent, isStrong) => {
           setCurrentBeat(beat);
@@ -287,6 +383,24 @@ export function useMetronomeAudio({
       );
     }
     return engineRef.current;
+  }, []);
+
+  const stopUiLoop = useCallback(() => {
+    if (rafRef.current !== null) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const startUiLoop = useCallback(() => {
+    if (rafRef.current !== null || typeof requestAnimationFrame !== "function") return;
+    const tick = () => {
+      rafRef.current = null;
+      if (!isPlayingRef.current) return;
+      engineRef.current?.poll();
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
   }, []);
 
   const releaseWakeLock = useCallback(() => {
@@ -302,7 +416,9 @@ export function useMetronomeAudio({
     navigator.wakeLock
       .request("screen")
       .then((lock) => {
-        if (!wakeLockEnabledRef.current || !isPlayingRef.current) {
+        const hidden =
+          typeof document !== "undefined" && document.visibilityState === "hidden";
+        if (!wakeLockEnabledRef.current || !isPlayingRef.current || hidden) {
           void lock.release().catch(() => undefined);
           return;
         }
@@ -320,33 +436,39 @@ export function useMetronomeAudio({
   const start = useCallback(() => {
     isPlayingRef.current = true;
     setIsPlaying(true);
+    setStartError(false);
     requestWakeLock();
-    void getEngine()
-      .start()
-      .catch((error: unknown) => {
-        console.error("Metronome start failed", error);
-        isPlayingRef.current = false;
-        setIsPlaying(false);
-        setCurrentBeat(-1);
-        releaseWakeLock();
-      });
-  }, [getEngine, releaseWakeLock, requestWakeLock]);
+    const engine = getEngine();
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    engine.setLookahead(hidden ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS);
+    startUiLoop();
+    void engine.start().catch((error: unknown) => {
+      console.error("Metronome start failed", error);
+      stopUiLoop();
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      setStartError(true);
+      setCurrentBeat(-1);
+      releaseWakeLock();
+    });
+  }, [getEngine, releaseWakeLock, requestWakeLock, startUiLoop, stopUiLoop]);
 
   const stop = useCallback(() => {
     isPlayingRef.current = false;
+    stopUiLoop();
     engineRef.current?.stop();
     releaseWakeLock();
     setIsPlaying(false);
     setCurrentBeat(-1);
-  }, [releaseWakeLock]);
+  }, [releaseWakeLock, stopUiLoop]);
 
   const toggle = useCallback(() => {
-    if (isPlaying) {
+    if (isPlayingRef.current) {
       stop();
     } else {
       start();
     }
-  }, [isPlaying, start, stop]);
+  }, [start, stop]);
 
   const setBpm = useCallback((next: number | ((prev: number) => number)) => {
     setBpmState((prev) => {
@@ -363,6 +485,14 @@ export function useMetronomeAudio({
     setSoundTypeState(nextSound);
   }, []);
 
+  const setVolume = useCallback((nextVolume: number) => {
+    setVolumeState(clampVolume(nextVolume));
+  }, []);
+
+  const setMuted = useCallback((nextMuted: boolean) => {
+    setMutedState(nextMuted);
+  }, []);
+
   useEffect(() => {
     if (!wakeLockEnabled) {
       releaseWakeLock();
@@ -373,7 +503,9 @@ export function useMetronomeAudio({
 
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
+      const hidden = document.visibilityState === "hidden";
+      engineRef.current?.setLookahead(hidden ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS);
+      if (hidden) {
         releaseWakeLock();
       } else if (isPlayingRef.current) {
         requestWakeLock();
@@ -382,24 +514,30 @@ export function useMetronomeAudio({
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopUiLoop();
       engineRef.current?.dispose();
       engineRef.current = null;
       releaseWakeLock();
     };
-  }, [releaseWakeLock, requestWakeLock]);
+  }, [releaseWakeLock, requestWakeLock, stopUiLoop]);
 
   return {
     isPlaying,
     bpm,
     subdivision,
     soundType,
+    volume,
+    muted,
     currentBeat,
     pulseTick,
+    startError,
     start,
     stop,
     toggle,
     setBpm,
     setSubdivision,
     setSoundType,
+    setVolume,
+    setMuted,
   };
 }

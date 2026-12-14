@@ -4,8 +4,8 @@ test("keeps the wheel and seven beat targets inside narrow mobile viewports", as
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 640 });
     await page.goto("./");
-    await page.getByRole("button", { name: "Time signature" }).click();
-    await page.getByRole("button", { name: "7/8", exact: true }).click();
+    await page.getByRole("button", { name: /^Time signature/ }).click();
+    await page.getByRole("menuitemradio", { name: "7/8", exact: true }).click();
 
     const bounds = await page.locator(".wheel-container, .beat-orb-btn").evaluateAll((elements) =>
       elements.map((element) => {
@@ -100,8 +100,8 @@ test("keeps seven-beat settings inside a narrow, short portrait viewport", async
   for (const height of [480, 560]) {
     await page.setViewportSize({ width: 360, height });
     await page.goto("./");
-    await page.getByRole("button", { name: "Time signature" }).click();
-    await page.getByRole("button", { name: "7/8", exact: true }).click();
+    await page.getByRole("button", { name: /^Time signature/ }).click();
+    await page.getByRole("menuitemradio", { name: "7/8", exact: true }).click();
 
     const positions = await page.evaluate(() =>
       [

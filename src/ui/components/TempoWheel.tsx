@@ -1,9 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
+import { t, type Lang } from "../../i18n";
 import { MAX_BPM, MIN_BPM } from "../lib/tempo";
 import { bpmFromWheelDrag, buildWheelGeometry, shortestAngleDelta } from "../lib/wheel";
 
 export interface TempoWheelProps {
+  lang: Lang;
   bpm: number;
   isPlaying: boolean;
   pulseTick: number;
@@ -18,9 +20,17 @@ function angleAt(svg: SVGSVGElement, clientX: number, clientY: number): number {
   return Math.atan2(clientY - centerY, clientX - centerX);
 }
 
-export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }: TempoWheelProps) {
+export function TempoWheel({
+  lang,
+  bpm,
+  isPlaying,
+  pulseTick,
+  onBpmChange,
+  children,
+}: TempoWheelProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
   const lastAngleRef = useRef<number | null>(null);
   const accumulatedBpmRef = useRef(bpm);
 
@@ -33,6 +43,8 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
   const handlePointerDown = (event: PointerEvent) => {
     const svg = svgRef.current;
     if (!svg) return;
+    if (event.isPrimary === false || (event.button !== undefined && event.button !== 0)) return;
+    activePointerIdRef.current = event.pointerId ?? 0;
     svg.setPointerCapture(event.pointerId);
     draggingRef.current = true;
     lastAngleRef.current = angleAt(svg, event.clientX, event.clientY);
@@ -41,6 +53,13 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
 
   const handlePointerMove = (event: PointerEvent) => {
     if (!draggingRef.current || lastAngleRef.current === null) return;
+    if (
+      activePointerIdRef.current !== null &&
+      event.pointerId !== undefined &&
+      event.pointerId !== activePointerIdRef.current
+    ) {
+      return;
+    }
     const svg = svgRef.current;
     if (!svg) return;
 
@@ -55,9 +74,17 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
   };
 
   const handlePointerUp = (event: PointerEvent) => {
+    if (
+      activePointerIdRef.current !== null &&
+      event.pointerId !== undefined &&
+      event.pointerId !== activePointerIdRef.current
+    ) {
+      return;
+    }
     const svg = svgRef.current;
     if (svg?.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
     draggingRef.current = false;
+    activePointerIdRef.current = null;
     lastAngleRef.current = null;
   };
 
@@ -92,8 +119,8 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
         onKeyDown={handleKeyDown}
         role="slider"
         tabindex={0}
-        aria-label="Tempo BPM"
-        aria-valuetext={`${bpm} BPM`}
+        aria-label={t(lang, "tempoBpm")}
+        aria-valuetext={t(lang, "bpmValue", { bpm })}
         aria-valuemin={MIN_BPM}
         aria-valuemax={MAX_BPM}
         aria-valuenow={bpm}

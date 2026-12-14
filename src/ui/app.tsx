@@ -1,9 +1,12 @@
-import { useCallback, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { clampBpm } from "../audio/timing";
 import {
   type BeatAccent,
-  clampBpm,
+  type SoundType,
   useMetronomeAudio,
 } from "../hooks/useMetronomeAudio";
+import { t, type Lang } from "../i18n";
+import { loadSettings, saveSettings } from "../storage/settings";
 import { BeatOrbs } from "./components/BeatOrbs";
 import { SettingsCapsules } from "./components/SettingsCapsules";
 import { TempoDisplay } from "./components/TempoDisplay";
@@ -16,27 +19,33 @@ import { canStartScreenPulse } from "./lib/motion";
 import {
   type TimeSignatureOption,
   beatsOf,
-  createDefaultAccents,
   nextAccent,
-  nextSoundType,
   nextSubdivision,
   resizeAccents,
 } from "./lib/pattern";
 
 export function App() {
-  const [signature, setSignature] = useState<TimeSignatureOption>("4/4");
-  const beatsPerBar = useMemo(() => beatsOf(signature), [signature]);
-  const [beatAccents, setBeatAccents] = useState<BeatAccent[]>(() => createDefaultAccents(4));
+  const [initialSettings] = useState(loadSettings);
+  const [signature, setSignature] = useState<TimeSignatureOption>(initialSettings.signature);
+  const [beatAccents, setBeatAccents] = useState<BeatAccent[]>(() =>
+    resizeAccents(initialSettings.beatAccents, beatsOf(initialSettings.signature)),
+  );
+  const [lang, setLang] = useState<Lang>(initialSettings.lang);
   const [wakeLockActive, setWakeLockActive] = useState(true);
   const [screenPulseEnabled, setScreenPulseEnabled] = useState(true);
   const [vignetteFlashKey, setVignetteFlashKey] = useState(0);
-  const [signatureMenuOpen, setSignatureMenuOpen] = useState(false);
   const lastScreenPulseAtRef = useRef(Number.NEGATIVE_INFINITY);
+
+  const beatsPerBar = useMemo(() => beatsOf(signature), [signature]);
 
   const handleBeat = useCallback(
     (_beatIndex: number, isStrong: boolean) => {
       const now = performance.now();
-      if (isStrong && screenPulseEnabled && canStartScreenPulse(now, lastScreenPulseAtRef.current)) {
+      if (
+        isStrong &&
+        screenPulseEnabled &&
+        canStartScreenPulse(now, lastScreenPulseAtRef.current)
+      ) {
         lastScreenPulseAtRef.current = now;
         setVignetteFlashKey((key) => key + 1);
       }
@@ -49,16 +58,23 @@ export function App() {
     bpm,
     subdivision,
     soundType,
+    volume,
+    muted,
     currentBeat,
     pulseTick,
+    startError,
     toggle,
     setBpm,
     setSubdivision,
     setSoundType,
+    setVolume,
+    setMuted,
   } = useMetronomeAudio({
-    initialBpm: 120,
-    initialSubdivision: 1,
-    initialSoundType: "wood",
+    initialBpm: initialSettings.bpm,
+    initialSubdivision: initialSettings.subdivision,
+    initialSoundType: initialSettings.soundType,
+    initialVolume: initialSettings.volume,
+    initialMuted: initialSettings.muted,
     beatsPerBar,
     beatAccents,
     wakeLockEnabled: wakeLockActive,
@@ -73,10 +89,31 @@ export function App() {
   const { tap, tapRippleKey } = useTapTempo(setBpm);
   useKeyboardControls({ onToggle: toggle, onStep: stepBpm });
 
+  useEffect(() => {
+    saveSettings({
+      bpm,
+      signature,
+      subdivision,
+      volume,
+      muted,
+      soundType,
+      lang,
+      beatAccents,
+    });
+  }, [bpm, signature, subdivision, volume, muted, soundType, lang, beatAccents]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = t(lang, "title");
+  }, [lang]);
+
+  useEffect(() => {
+    if (!isPlaying || !screenPulseEnabled) setVignetteFlashKey(0);
+  }, [isPlaying, screenPulseEnabled]);
+
   const handleSelectSignature = (nextSignature: TimeSignatureOption) => {
     setSignature(nextSignature);
     setBeatAccents((previous) => resizeAccents(previous, beatsOf(nextSignature)));
-    setSignatureMenuOpen(false);
   };
 
   const handleOrbClick = (index: number) => {
@@ -86,7 +123,9 @@ export function App() {
   };
 
   const handleCycleSubdivision = () => setSubdivision(nextSubdivision(subdivision));
-  const handleCycleSound = () => setSoundType(nextSoundType(soundType));
+  const handleSelectSound = (nextSound: SoundType) => setSoundType(nextSound);
+  const handleToggleLang = () => setLang((previous) => (previous === "en" ? "ru" : "en"));
+  const handleToggleMuted = () => setMuted(!muted);
 
   return (
     <main class="metronome-shell h-[100dvh] overscroll-none select-none">
@@ -100,12 +139,15 @@ export function App() {
 
       <header class="flex flex-col gap-2">
         <TopBar
+          lang={lang}
           wakeLockActive={wakeLockActive}
           screenPulseEnabled={screenPulseEnabled}
           onToggleWakeLock={() => setWakeLockActive((value) => !value)}
           onToggleScreenPulse={() => setScreenPulseEnabled((value) => !value)}
+          onToggleLang={handleToggleLang}
         />
         <BeatOrbs
+          lang={lang}
           accents={beatAccents}
           currentBeat={currentBeat}
           isPlaying={isPlaying}
@@ -113,31 +155,43 @@ export function App() {
         />
       </header>
 
+      {startError && (
+        <div class="start-error" role="alert">
+          {t(lang, "startError")}
+        </div>
+      )}
+
       <section class="wheel-zone">
         <TempoWheel
+          lang={lang}
           bpm={bpm}
           isPlaying={isPlaying}
           pulseTick={pulseTick}
           onBpmChange={setBpm}
         >
-          <TempoDisplay bpm={bpm} onStep={stepBpm} />
+          <TempoDisplay lang={lang} bpm={bpm} onStep={stepBpm} />
         </TempoWheel>
 
         <SettingsCapsules
+          lang={lang}
           signature={signature}
           subdivision={subdivision}
           soundType={soundType}
-          menuOpen={signatureMenuOpen}
-          onToggleMenu={() => setSignatureMenuOpen((open) => !open)}
+          volume={volume}
+          muted={muted}
           onSelectSignature={handleSelectSignature}
           onCycleSubdivision={handleCycleSubdivision}
-          onCycleSound={handleCycleSound}
+          onSelectSound={handleSelectSound}
+          onVolumeChange={setVolume}
+          onToggleMuted={handleToggleMuted}
         />
       </section>
 
       <Transport
+        lang={lang}
         isPlaying={isPlaying}
         tapRippleKey={tapRippleKey}
+        pulseTick={pulseTick}
         onTap={tap}
         onToggle={toggle}
       />

@@ -6,13 +6,27 @@ import { mount, click } from "../test-render";
 describe("Transport", () => {
   it("shows START while stopped and STOP while playing", () => {
     const stopped = mount(
-      <Transport isPlaying={false} tapRippleKey={0} onTap={() => {}} onToggle={() => {}} />,
+      <Transport
+        lang="en"
+        isPlaying={false}
+        tapRippleKey={0}
+        pulseTick={0}
+        onTap={() => {}}
+        onToggle={() => {}}
+      />,
     );
     expect(stopped.container.querySelector('[aria-label="Start metronome"]')).not.toBeNull();
     stopped.unmount();
 
     const playing = mount(
-      <Transport isPlaying tapRippleKey={0} onTap={() => {}} onToggle={() => {}} />,
+      <Transport
+        lang="en"
+        isPlaying
+        tapRippleKey={0}
+        pulseTick={0}
+        onTap={() => {}}
+        onToggle={() => {}}
+      />,
     );
     expect(playing.container.querySelector('[aria-label="Stop metronome"]')).not.toBeNull();
   });
@@ -21,7 +35,14 @@ describe("Transport", () => {
     const onTap = vi.fn();
     const onToggle = vi.fn();
     const { container } = mount(
-      <Transport isPlaying={false} tapRippleKey={0} onTap={onTap} onToggle={onToggle} />,
+      <Transport
+        lang="en"
+        isPlaying={false}
+        tapRippleKey={0}
+        pulseTick={0}
+        onTap={onTap}
+        onToggle={onToggle}
+      />,
     );
 
     click(container.querySelector('[aria-label="Tap tempo"]')!);
@@ -33,9 +54,33 @@ describe("Transport", () => {
 
   it("shows the tap ripple after a tap", () => {
     const { container } = mount(
-      <Transport isPlaying={false} tapRippleKey={3} onTap={() => {}} onToggle={() => {}} />,
+      <Transport
+        lang="en"
+        isPlaying={false}
+        tapRippleKey={3}
+        pulseTick={0}
+        onTap={() => {}}
+        onToggle={() => {}}
+      />,
     );
 
     expect(container.querySelector(".tap-ripple")).not.toBeNull();
+  });
+
+  it("renders a beat pulse while playing and translates labels", () => {
+    const { container } = mount(
+      <Transport
+        lang="ru"
+        isPlaying
+        tapRippleKey={0}
+        pulseTick={4}
+        onTap={() => {}}
+        onToggle={() => {}}
+      />,
+    );
+
+    expect(container.querySelector(".play-btn-pulse")).not.toBeNull();
+    expect(container.querySelector('[aria-label="Остановить метроном"]')).not.toBeNull();
+    expect(container.textContent).toContain("СТОП");
   });
 });

@@ -12,8 +12,18 @@ function Harness({ log }: { log: string[] }) {
   return (
     <div>
       <svg role="slider" tabindex={0} />
+      <input type="range" />
+      <button type="button">Other</button>
     </div>
   );
+}
+
+function dispatch(target: EventTarget, init: KeyboardEventInit): void {
+  act(() => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+    );
+  });
 }
 
 describe("useKeyboardControls", () => {
@@ -26,20 +36,23 @@ describe("useKeyboardControls", () => {
     expect(log).toEqual(["toggle"]);
   });
 
+  it("ignores Space auto-repeat and modifier keys", () => {
+    const log: string[] = [];
+    mount(<Harness log={log} />);
+
+    dispatch(document.body, { code: "Space", repeat: true });
+    dispatch(document.body, { code: "Space", altKey: true });
+    dispatch(document.body, { code: "ArrowLeft", altKey: true });
+    dispatch(document.body, { code: "ArrowRight", ctrlKey: true });
+
+    expect(log).toEqual([]);
+  });
+
   it("does not toggle Space on unrelated focused controls", () => {
     const log: string[] = [];
-    const { container } = mount(
-      <>
-        <Harness log={log} />
-        <button type="button">Other</button>
-      </>,
-    );
+    const { container } = mount(<Harness log={log} />);
 
-    act(() => {
-      container.querySelector("button")!.dispatchEvent(
-        new KeyboardEvent("keydown", { code: "Space", bubbles: true, cancelable: true }),
-      );
-    });
+    dispatch(container.querySelector("button")!, { code: "Space" });
 
     expect(log).toEqual([]);
   });
@@ -54,6 +67,34 @@ describe("useKeyboardControls", () => {
     press("ArrowLeft");
 
     expect(log).toEqual(["step 1", "step 1", "step -1", "step -1"]);
+  });
+
+  it("leaves arrow keys inside form controls alone", () => {
+    const log: string[] = [];
+    const { container } = mount(<Harness log={log} />);
+
+    dispatch(container.querySelector('input[type="range"]')!, { code: "ArrowRight" });
+
+    expect(log).toEqual([]);
+  });
+
+  it("leaves arrow keys inside open menus and dialogs alone", () => {
+    const log: string[] = [];
+    const { container } = mount(
+      <>
+        <Harness log={log} />
+        <div role="menu">
+          <button type="button">Menu item</button>
+        </div>
+        <div role="dialog">
+          <button type="button">Dialog action</button>
+        </div>
+      </>,
+    );
+    dispatch(container.querySelector('[role="menu"] button')!, { code: "ArrowDown" });
+    dispatch(container.querySelector('[role="dialog"] button')!, { code: "ArrowRight" });
+
+    expect(log).toEqual([]);
   });
 
   it("ignores other keys", () => {

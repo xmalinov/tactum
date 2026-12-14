@@ -1,57 +1,123 @@
 // @vitest-environment happy-dom
+import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsCapsules } from "./SettingsCapsules";
 import { mount, click } from "../test-render";
 
 const baseProps = {
+  lang: "en" as const,
   signature: "4/4" as const,
   subdivision: 1 as const,
   soundType: "wood" as const,
-  menuOpen: false,
-  onToggleMenu: () => {},
+  volume: 0.8,
+  muted: false,
   onSelectSignature: () => {},
   onCycleSubdivision: () => {},
-  onCycleSound: () => {},
+  onSelectSound: () => {},
+  onVolumeChange: () => {},
+  onToggleMuted: () => {},
 };
 
 describe("SettingsCapsules", () => {
-  it("shows the current meter, subdivision and timbre", () => {
+  it("shows the current meter, subdivision and timbre with values in accessible names", () => {
     const { container } = mount(<SettingsCapsules {...baseProps} />);
 
-    expect(container.querySelector('[aria-label="Time signature"]')!.textContent).toContain("4/4");
-    expect(container.querySelector('[aria-label="Note subdivision"]')!.textContent).toContain("1/4");
-    expect(container.querySelector('[aria-label="Sound timbre"]')!.textContent).toContain("Wood");
+    const meter = container.querySelector('[aria-label="Time signature, 4/4"]')!;
+    expect(meter.textContent).toContain("4/4");
+    expect(container.querySelector('[aria-label="Note subdivision, ♩ 1/4"]')!.textContent).toContain(
+      "1/4",
+    );
+    expect(container.querySelector('[aria-label="Sound timbre, Wood"]')!.textContent).toContain(
+      "Wood",
+    );
   });
 
-  it("opens the meter list and selects a signature", () => {
+  it("opens the meter menu, focuses the selected option and selects a signature", () => {
     const onSelectSignature = vi.fn();
     const { container } = mount(
-      <SettingsCapsules {...baseProps} menuOpen onSelectSignature={onSelectSignature} />,
+      <SettingsCapsules {...baseProps} onSelectSignature={onSelectSignature} />,
     );
 
-    const options = container.querySelectorAll(".popover-option");
+    const trigger = container.querySelector('[aria-label="Time signature, 4/4"]') as HTMLElement;
+    click(trigger);
+    const options = container.querySelectorAll('[role="menuitemradio"]');
     expect(options).toHaveLength(5);
+    expect(document.activeElement).toBe(options[0]);
+    expect(options[0]!.getAttribute("aria-checked")).toBe("true");
 
     click(options[1]!);
-
     expect(onSelectSignature).toHaveBeenCalledWith("3/4");
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it("cycles subdivision and timbre", () => {
+  it("moves through the meter menu with arrows and closes on Escape", () => {
+    const { container } = mount(<SettingsCapsules {...baseProps} />);
+    const trigger = container.querySelector('[aria-label="Time signature, 4/4"]') as HTMLElement;
+    click(trigger);
+
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement?.textContent).toBe("3/4");
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    click(trigger);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    });
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("cycles subdivision", () => {
     const onCycleSubdivision = vi.fn();
-    const onCycleSound = vi.fn();
+    const { container } = mount(
+      <SettingsCapsules {...baseProps} onCycleSubdivision={onCycleSubdivision} />,
+    );
+
+    click(container.querySelector('[aria-label^="Note subdivision"]')!);
+
+    expect(onCycleSubdivision).toHaveBeenCalledOnce();
+  });
+
+  it("opens the tone dialog and changes timbre, volume and mute", () => {
+    const onSelectSound = vi.fn();
+    const onVolumeChange = vi.fn();
+    const onToggleMuted = vi.fn();
     const { container } = mount(
       <SettingsCapsules
         {...baseProps}
-        onCycleSubdivision={onCycleSubdivision}
-        onCycleSound={onCycleSound}
+        onSelectSound={onSelectSound}
+        onVolumeChange={onVolumeChange}
+        onToggleMuted={onToggleMuted}
       />,
     );
 
-    click(container.querySelector('[aria-label="Note subdivision"]')!);
-    click(container.querySelector('[aria-label="Sound timbre"]')!);
+    click(container.querySelector('[aria-label="Sound timbre, Wood"]')!);
+    const dialog = container.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(document.activeElement?.textContent).toBe("Wood");
 
-    expect(onCycleSubdivision).toHaveBeenCalledOnce();
-    expect(onCycleSound).toHaveBeenCalledOnce();
+    click(dialog.querySelectorAll(".tone-option")[1]!);
+    expect(onSelectSound).toHaveBeenCalledWith("pulse");
+
+    const slider = dialog.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.value).toBe("80");
+    act(() => {
+      slider.value = "40";
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onVolumeChange).toHaveBeenCalledWith(0.4);
+
+    click(dialog.querySelector(".mute-btn")!);
+    expect(onToggleMuted).toHaveBeenCalledOnce();
   });
 });

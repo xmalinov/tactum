@@ -1,5 +1,5 @@
-import { clampBpm } from "../../hooks/useMetronomeAudio";
 import type { BeatAccent, SoundType, Subdivision } from "../../hooks/useMetronomeAudio";
+import type { TranslationKey } from "../../i18n";
 
 export type TimeSignatureOption = "4/4" | "3/4" | "6/8" | "5/4" | "7/8";
 
@@ -11,22 +11,18 @@ export const SIGNATURES: { label: TimeSignatureOption; beats: number }[] = [
   { label: "7/8", beats: 7 },
 ];
 
-export const SUBDIVISIONS: { value: Subdivision; label: string; symbol: string }[] = [
-  { value: 1, label: "1/4", symbol: "♩" },
-  { value: 2, label: "1/8", symbol: "♫" },
-  { value: 3, label: "Trip", symbol: "♪♪♪" },
-  { value: 4, label: "1/16", symbol: "♬" },
+export const SUBDIVISIONS: { value: Subdivision; symbol: string; labelKey: TranslationKey }[] = [
+  { value: 1, symbol: "♩", labelKey: "subdivisionQuarter" },
+  { value: 2, symbol: "♫", labelKey: "subdivisionEighth" },
+  { value: 3, symbol: "♪♪♪", labelKey: "subdivisionTriplet" },
+  { value: 4, symbol: "♬", labelKey: "subdivisionSixteenth" },
 ];
 
-export const SOUND_TYPES: { value: SoundType; label: string }[] = [
-  { value: "wood", label: "Wood" },
-  { value: "pulse", label: "Pulse" },
-  { value: "click", label: "Click" },
+export const SOUND_TYPES: { value: SoundType; labelKey: TranslationKey }[] = [
+  { value: "wood", labelKey: "soundWood" },
+  { value: "pulse", labelKey: "soundPulse" },
+  { value: "click", labelKey: "soundClick" },
 ];
-
-const SOUND_ORDER: SoundType[] = ["wood", "pulse", "click"];
-const TAP_WINDOW_MS = 2500;
-const TAP_LIMIT = 4;
 
 export function beatsOf(label: TimeSignatureOption): number {
   return SIGNATURES.find((signature) => signature.label === label)?.beats ?? 4;
@@ -52,26 +48,5 @@ export function resizeAccents(accents: BeatAccent[], beats: number): BeatAccent[
 }
 
 export function nextSubdivision(current: Subdivision): Subdivision {
-  return (((current % 4) + 1) as Subdivision);
-}
-
-export function nextSoundType(current: SoundType): SoundType {
-  const index = SOUND_ORDER.indexOf(current);
-  return SOUND_ORDER[(index + 1) % SOUND_ORDER.length] ?? "wood";
-}
-
-export function recordTap(
-  taps: readonly number[],
-  now: number,
-): { taps: number[]; bpm: number | null } {
-  const recent = taps.filter((time) => now - time < TAP_WINDOW_MS);
-  const updated = [...recent, now].slice(-TAP_LIMIT);
-  if (updated.length < 2) return { taps: updated, bpm: null };
-
-  let total = 0;
-  for (let index = 1; index < updated.length; index++) {
-    total += updated[index]! - updated[index - 1]!;
-  }
-  const average = total / (updated.length - 1);
-  return { taps: updated, bpm: average > 0 ? clampBpm(60000 / average) : null };
+  return ((current % 4) + 1) as Subdivision;
 }
