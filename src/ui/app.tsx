@@ -149,7 +149,7 @@ export function App() {
   const handleToggleMuted = () => setMuted(!muted);
 
   return (
-    <main class="metronome-shell h-[100dvh] overscroll-none select-none">
+    <main class="metronome-shell">
       {isPlaying && screenPulseEnabled && vignetteFlashKey > 0 && (
         <div
           key={vignetteFlashKey}
@@ -158,7 +158,7 @@ export function App() {
         />
       )}
 
-      <header class="flex flex-col gap-2">
+      <header class="shell-header">
         <TopBar
           lang={lang}
           wakeLockActive={wakeLockActive}

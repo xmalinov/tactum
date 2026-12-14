@@ -126,8 +126,8 @@ export function TempoWheel({
         aria-valuenow={bpm}
       >
         <defs>
-          <filter id="amber-glow" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#FF5500" flood-opacity="0.85" />
+          <filter id="wheel-glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#FF5500" flood-opacity="0.45" />
           </filter>
         </defs>
 
@@ -138,7 +138,6 @@ export function TempoWheel({
             cy="150"
             r={geometry.radius}
             fill="none"
-            stroke="#FF5500"
             class="wheel-ripple"
           />
         )}
@@ -150,9 +149,9 @@ export function TempoWheel({
             y1={tick.y1}
             x2={tick.x2}
             y2={tick.y2}
-            stroke={tick.active ? "#FF5500" : "#5F5F68"}
-            stroke-width={tick.isMajor ? "2" : "1.25"}
-            stroke-linecap="round"
+            class={`wheel-tick${tick.isMajor ? " wheel-tick--major" : ""}${
+              tick.active ? " wheel-tick--passed" : ""
+            }`}
           />
         ))}
 
@@ -167,9 +166,7 @@ export function TempoWheel({
           cx="150"
           cy="150"
           r={geometry.radius}
-          fill="rgba(20, 20, 24, 0.65)"
-          stroke="rgba(255, 255, 255, 0.08)"
-          stroke-width="6"
+          class="wheel-track"
           stroke-dasharray={`${geometry.arcLength} ${geometry.circumference - geometry.arcLength}`}
           transform="rotate(120 150 150)"
         />
@@ -178,24 +175,17 @@ export function TempoWheel({
           cx="150"
           cy="150"
           r={geometry.radius}
-          fill="none"
-          stroke="#FF5500"
-          stroke-width="6"
-          stroke-linecap="round"
+          class="wheel-progress"
           stroke-dasharray={`${geometry.arcLength} ${geometry.circumference}`}
           stroke-dashoffset={geometry.strokeDashoffset}
           transform="rotate(120 150 150)"
-          filter="url(#amber-glow)"
         />
 
         <circle
           cx={geometry.thumbX}
           cy={geometry.thumbY}
-          r="10"
-          fill="#FF5500"
-          stroke="#FAFAFA"
-          stroke-width="2.5"
-          filter="url(#amber-glow)"
+          r="9"
+          class="wheel-thumb"
         />
       </svg>
 

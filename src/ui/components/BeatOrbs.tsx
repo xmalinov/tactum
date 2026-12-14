@@ -36,7 +36,10 @@ export function BeatOrbs({ lang, accents, currentBeat, isPlaying, onCycle }: Bea
             accent: t(lang, ACCENT_KEYS[accent]),
           })}
         >
-          <span class={`beat-orb ${orbClass(accent, isPlaying && currentBeat === index)}`} />
+          <span
+            class={`beat-orb ${orbClass(accent, isPlaying && currentBeat === index)}`}
+            data-beat={index + 1}
+          />
         </button>
       ))}
     </div>

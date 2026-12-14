@@ -21,6 +21,9 @@ describe("BeatOrbs", () => {
     expect(buttons).toHaveLength(4);
     expect(buttons[0]!.getAttribute("aria-label")).toBe("Beat 1: strong");
     expect(buttons[2]!.getAttribute("aria-label")).toBe("Beat 3: mute");
+    expect([...container.querySelectorAll(".beat-orb")].map((orb) => orb.getAttribute("data-beat"))).toEqual(
+      ["1", "2", "3", "4"],
+    );
   });
 
   it("translates accent labels", () => {

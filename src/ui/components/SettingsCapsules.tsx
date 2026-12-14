@@ -139,31 +139,31 @@ export function SettingsCapsules({
   };
 
   return (
-    <div class="capsules-row" ref={rootRef}>
+    <div class="settings-panel" ref={rootRef}>
       <button
         ref={signatureTriggerRef}
         type="button"
-        class={`capsule-btn ${openMenu === "signature" ? "capsule-btn--open" : ""}`}
+        class={`setting-cell ${openMenu === "signature" ? "setting-cell--open" : ""}`}
         onClick={() => setOpenMenu((open) => (open === "signature" ? null : "signature"))}
         aria-expanded={openMenu === "signature"}
         aria-haspopup="menu"
         aria-controls="signature-menu"
         aria-label={t(lang, "timeSignatureValue", { value: signature })}
       >
-        <span class="capsule-label">{t(lang, "meter")}</span>
-        <span class="tabular-nums font-semibold">{signature}</span>
+        <span class="setting-label">{t(lang, "meter")}</span>
+        <span class="setting-value">{signature}</span>
       </button>
 
       <button
         type="button"
-        class="capsule-btn"
+        class="setting-cell"
         onClick={onCycleSubdivision}
         aria-label={t(lang, "subdivisionValue", {
           value: `${subdivisionInfo.symbol} ${subdivisionLabel}`,
         })}
       >
-        <span class="capsule-label">{t(lang, "sub")}</span>
-        <span class="font-semibold">
+        <span class="setting-label">{t(lang, "sub")}</span>
+        <span class="setting-value">
           {subdivisionInfo.symbol} {subdivisionLabel}
         </span>
       </button>
@@ -171,22 +171,22 @@ export function SettingsCapsules({
       <button
         ref={toneTriggerRef}
         type="button"
-        class={`capsule-btn ${openMenu === "tone" ? "capsule-btn--open" : ""}`}
+        class={`setting-cell ${openMenu === "tone" ? "setting-cell--open" : ""}`}
         onClick={() => setOpenMenu((open) => (open === "tone" ? null : "tone"))}
         aria-expanded={openMenu === "tone"}
         aria-haspopup="dialog"
         aria-controls="tone-popover"
         aria-label={t(lang, "soundTimbreValue", { value: soundLabel })}
       >
-        <span class="capsule-label">{t(lang, "tone")}</span>
-        <span class="font-semibold">{soundLabel}</span>
+        <span class="setting-label">{t(lang, "tone")}</span>
+        <span class="setting-value">{soundLabel}</span>
       </button>
 
       <button
         ref={timerTriggerRef}
         type="button"
-        class={`capsule-btn ${openMenu === "timer" ? "capsule-btn--open" : ""} ${
-          timerMinutes > 0 ? "capsule-btn--armed" : ""
+        class={`setting-cell ${openMenu === "timer" ? "setting-cell--open" : ""} ${
+          timerMinutes > 0 ? "setting-cell--armed" : ""
         }`}
         onClick={() => setOpenMenu((open) => (open === "timer" ? null : "timer"))}
         aria-expanded={openMenu === "timer"}
@@ -194,8 +194,14 @@ export function SettingsCapsules({
         aria-controls="timer-popover"
         aria-label={t(lang, "timerValue", { value: timerValueLabel })}
       >
-        <span class="capsule-label">{t(lang, "timer")}</span>
-        <span class="font-semibold tabular-nums">{timerValueLabel}</span>
+        <span class="setting-label">{t(lang, "timer")}</span>
+        <span
+          class={`setting-value${
+            timerMinutes > 0 && isPlaying ? " setting-value--mono" : ""
+          }`}
+        >
+          {timerValueLabel}
+        </span>
       </button>
 
       {openMenu === "signature" && (
@@ -247,7 +253,7 @@ export function SettingsCapsules({
           </div>
 
           <label class="volume-control">
-            <span class="capsule-label">{t(lang, "volume")}</span>
+            <span class="setting-label">{t(lang, "volume")}</span>
             <input
               type="range"
               class="volume-slider"
@@ -282,7 +288,7 @@ export function SettingsCapsules({
           aria-label={t(lang, "timerDialog")}
         >
           <label class="volume-control">
-            <span class="capsule-label">
+            <span class="setting-label">
               {t(lang, "timer")}: {timerSettingLabel}
             </span>
             <input

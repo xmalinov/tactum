@@ -46,22 +46,29 @@ test("fits four timbre options in the tone popover on a 320px screen in Russian"
   expect(layout.every((option) => !option.clipped && option.inside)).toBe(true);
 });
 
-test("fits four setting capsules on a 320px screen in Russian", async ({ page }) => {
+test("fits four setting cells on a 320px screen in Russian", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("./");
   await page.getByRole("button", { name: "Language: EN" }).click();
 
-  const layout = await page.locator(".capsule-btn").evaluateAll((elements) =>
+  const layout = await page.locator(".setting-cell").evaluateAll((elements) =>
     elements.map((element) => {
       const rect = element.getBoundingClientRect();
+      const parts = [...element.querySelectorAll(".setting-label, .setting-value")];
       return {
-        clipped: element.scrollWidth > element.clientWidth,
+        clipped: parts.some((part) => part.scrollWidth > part.clientWidth + 1),
+        overflowed: parts.some((part) => {
+          const partRect = part.getBoundingClientRect();
+          return partRect.left < rect.left - 1 || partRect.right > rect.right + 1;
+        }),
         inside: rect.left >= 0 && rect.right <= window.innerWidth,
       };
     }),
   );
   expect(layout).toHaveLength(4);
-  expect(layout.every((capsule) => !capsule.clipped && capsule.inside)).toBe(true);
+  expect(
+    layout.every((cell) => !cell.clipped && !cell.overflowed && cell.inside),
+  ).toBe(true);
 });
 
 test("fits all meter options on a 320px screen and reaches additive presets", async ({
@@ -118,13 +125,14 @@ test("keeps the controls inside a short mobile viewport", async ({ page }) => {
     return {
       wheel: bounds(".wheel-container"),
       controls: bounds(".step-controls"),
-      settings: bounds(".capsules-row"),
+      settings: bounds(".settings-panel"),
       transport: bounds(".thumb-zone"),
     };
   });
 
-  expect(positions.wheel.bottom).toBeLessThanOrEqual(positions.controls.top);
-  expect(positions.controls.bottom).toBeLessThanOrEqual(positions.settings.top);
+  expect(positions.controls.top).toBeGreaterThanOrEqual(positions.wheel.top);
+  expect(positions.controls.bottom).toBeLessThanOrEqual(positions.wheel.bottom);
+  expect(positions.wheel.bottom).toBeLessThanOrEqual(positions.settings.top);
   expect(positions.settings.bottom).toBeLessThanOrEqual(positions.transport.top);
   expect(positions.transport.bottom).toBeLessThanOrEqual(480);
 });
@@ -140,19 +148,23 @@ test("reflows the three zones into a short landscape viewport", async ({ page })
     await page.goto("./");
 
     const positions = await page.evaluate(() =>
-      [".top-bar", ".wheel-container", ".step-controls", ".capsules-row", ".thumb-zone"].map(
+      [".top-bar", ".wheel-container", ".step-controls", ".settings-panel", ".thumb-zone"].map(
         (selector) => {
-        const { left, right, top, bottom } = document
-          .querySelector(selector)!
-          .getBoundingClientRect();
-        return { left, right, top, bottom };
+          const { left, right, top, bottom } = document
+            .querySelector(selector)!
+            .getBoundingClientRect();
+          return { left, right, top, bottom };
         },
       ),
     );
 
     expect(positions[0]!.right).toBeLessThanOrEqual(positions[1]!.left);
-    expect(positions[1]!.bottom).toBeLessThanOrEqual(positions[2]!.top);
-    expect(positions[2]!.bottom).toBeLessThanOrEqual(positions[3]!.top);
+    expect(positions[2]!.left).toBeGreaterThanOrEqual(positions[1]!.left);
+    expect(positions[2]!.right).toBeLessThanOrEqual(positions[1]!.right);
+    expect(positions[2]!.top).toBeGreaterThanOrEqual(positions[1]!.top);
+    expect(positions[2]!.bottom).toBeLessThanOrEqual(positions[1]!.bottom);
+    expect(positions[1]!.bottom).toBeLessThanOrEqual(positions[3]!.top);
+    expect(positions[3]!.bottom).toBeLessThanOrEqual(viewport.height);
     expect(positions[1]!.right).toBeLessThanOrEqual(positions[4]!.left);
     expect(
       positions.every(({ left, right, top, bottom }) =>
@@ -177,7 +189,7 @@ test("keeps seven-beat settings inside a narrow, short portrait viewport", async
         ".beat-orbs-row",
         ".wheel-container",
         ".step-controls",
-        ".capsules-row",
+        ".settings-panel",
         ".thumb-zone",
       ].map((selector) => {
         const { top, bottom } = document.querySelector(selector)!.getBoundingClientRect();
@@ -188,9 +200,11 @@ test("keeps seven-beat settings inside a narrow, short portrait viewport", async
     expect(
       positions.every(({ top, bottom }) => top >= 0 && bottom <= height),
     ).toBe(true);
-    for (let index = 0; index < positions.length - 1; index++) {
-      expect(positions[index]!.bottom).toBeLessThanOrEqual(positions[index + 1]!.top);
-    }
+    expect(positions[2]!.top).toBeGreaterThanOrEqual(positions[1]!.top);
+    expect(positions[2]!.bottom).toBeLessThanOrEqual(positions[1]!.bottom);
+    expect(positions[0]!.bottom).toBeLessThanOrEqual(positions[1]!.top);
+    expect(positions[1]!.bottom).toBeLessThanOrEqual(positions[3]!.top);
+    expect(positions[3]!.bottom).toBeLessThanOrEqual(positions[4]!.top);
   }
 });
 
@@ -199,18 +213,25 @@ test("keeps inactive beat and tick outlines visible against the dark background"
 
   await expect(page.locator(".beat-orb--preset-strong")).toHaveCSS(
     "border-top-color",
-    "rgba(255, 85, 0, 0.7)",
+    "rgba(255, 85, 0, 0.4)",
   );
   await page.getByRole("button", { name: "Beat 1: strong" }).click();
   await page.getByRole("button", { name: "Beat 1: normal" }).click();
 
   await expect(page.locator(".beat-orb--preset-mute")).toHaveCSS(
     "border-top-color",
-    "rgb(95, 95, 104)",
+    "rgb(74, 74, 84)",
   );
-  await expect(page.locator('.wheel-svg line:not([stroke="#FF5500"])').first()).toHaveAttribute(
+  await expect(page.locator(".wheel-track")).toHaveCSS("stroke", "rgb(92, 92, 102)");
+  await expect(page.locator(".wheel-tick--major:not(.wheel-tick--passed)").first()).toHaveCSS(
     "stroke",
-    "#5F5F68",
+    "rgb(110, 110, 122)",
+  );
+  await expect(
+    page.locator(".wheel-tick:not(.wheel-tick--major):not(.wheel-tick--passed)").first(),
+  ).toHaveCSS(
+    "stroke",
+    "rgb(63, 63, 72)",
   );
 });
 

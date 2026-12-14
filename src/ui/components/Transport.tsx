@@ -37,12 +37,12 @@ export function Transport({
         {isPlaying ? (
           <>
             <StopIcon />
-            <span>{t(lang, "stop")}</span>
+            <span class="play-btn-label">{t(lang, "stop")}</span>
           </>
         ) : (
           <>
             <PlayIcon />
-            <span>{t(lang, "start")}</span>
+            <span class="play-btn-label">{t(lang, "start")}</span>
           </>
         )}
       </button>

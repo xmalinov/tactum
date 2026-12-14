@@ -26,7 +26,7 @@ export function TopBar({
         <span>TACTUM</span>
       </div>
 
-      <div class="flex items-center gap-2 top-actions">
+      <div class="top-actions">
         <IconButton
           label={t(lang, "wakeLock")}
           active={wakeLockActive}

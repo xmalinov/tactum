@@ -180,5 +180,6 @@ describe("SettingsCapsules", () => {
     expect(
       playing.container.querySelector('[aria-label="Practice timer, 2:05"]')!.textContent,
     ).toContain("2:05");
+    expect(playing.container.querySelector(".setting-value--mono")?.textContent).toBe("2:05");
   });
 });

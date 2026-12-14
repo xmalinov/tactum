@@ -13,7 +13,7 @@ export function TempoDisplay({ lang, bpm, onStep }: TempoDisplayProps) {
     <div class="wheel-center">
       <div class="tempo-marking">{getItalianTempo(bpm)}</div>
       <div class="bpm-readout-row">
-        <span class="bpm-number tabular-nums">{bpm}</span>
+        <span class="bpm-number">{bpm}</span>
       </div>
       <div class="bpm-unit">{t(lang, "tempoUnit")}</div>
       <StepButtons lang={lang} onStep={onStep} />

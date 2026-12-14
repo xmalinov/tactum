@@ -22,11 +22,14 @@ describe("TempoWheel", () => {
         <span />
       </TempoWheel>,
     );
-    const activeArc = container.querySelector('circle[stroke="#FF5500"]')!;
+    const activeArc = container.querySelector(".wheel-progress")!;
     const dashArray = activeArc.getAttribute("stroke-dasharray")!.split(/\s+/).map(Number);
     const circumference = 2 * Math.PI * 122;
 
     expect(dashArray[1]).toBeGreaterThanOrEqual(circumference);
+    expect(container.querySelectorAll(".wheel-tick")).toHaveLength(44);
+    expect(container.querySelector(".wheel-tick--major")).not.toBeNull();
+    expect(container.querySelector(".wheel-thumb")?.getAttribute("filter")).toBeNull();
     container.remove();
   });
 
