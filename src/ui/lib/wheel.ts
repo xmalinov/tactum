@@ -3,7 +3,8 @@ import { MAX_BPM, MIN_BPM } from "./tempo";
 export const WHEEL_RADIUS = 122;
 export const WHEEL_CENTER = 150;
 export const WHEEL_TICK_COUNT = 44;
-export const BPM_PER_TURN = 180;
+export const WHEEL_START_ANGLE_DEGREES = 120;
+export const WHEEL_SWEEP_DEGREES = 300;
 
 export interface WheelTick {
   x1: number;
@@ -18,6 +19,7 @@ export interface WheelGeometry {
   progress: number;
   radius: number;
   circumference: number;
+  arcLength: number;
   strokeDashoffset: number;
   thumbX: number;
   thumbY: number;
@@ -43,7 +45,8 @@ export function bpmFromWheelDrag(
   accumulatedBpm: number,
   deltaAngle: number,
 ): { accumulated: number; bpm: number } {
-  const accumulated = clamp(accumulatedBpm + (deltaAngle / (Math.PI * 2)) * BPM_PER_TURN);
+  const sweepRadians = (WHEEL_SWEEP_DEGREES * Math.PI) / 180;
+  const accumulated = clamp(accumulatedBpm + (deltaAngle / sweepRadians) * (MAX_BPM - MIN_BPM));
   return { accumulated, bpm: Math.round(accumulated) };
 }
 
@@ -51,11 +54,14 @@ export function buildWheelGeometry(bpm: number): WheelGeometry {
   const progress = wheelProgress(bpm);
   const radius = WHEEL_RADIUS;
   const circumference = 2 * Math.PI * radius;
-  const thumbAngle = ((progress * 360 - 90) * Math.PI) / 180;
+  const arcLength = (circumference * WHEEL_SWEEP_DEGREES) / 360;
+  const thumbAngle =
+    ((WHEEL_START_ANGLE_DEGREES + progress * WHEEL_SWEEP_DEGREES) * Math.PI) / 180;
 
   const ticks = Array.from({ length: WHEEL_TICK_COUNT }, (_, index): WheelTick => {
     const ratio = index / WHEEL_TICK_COUNT;
-    const angle = ((ratio * 360 - 90) * Math.PI) / 180;
+    const angle =
+      ((WHEEL_START_ANGLE_DEGREES + ratio * WHEEL_SWEEP_DEGREES) * Math.PI) / 180;
     const isMajor = index % 4 === 0;
     const inner = isMajor ? 133 : 135;
     const outer = isMajor ? 142 : 140;
@@ -73,7 +79,8 @@ export function buildWheelGeometry(bpm: number): WheelGeometry {
     progress,
     radius,
     circumference,
-    strokeDashoffset: circumference * (1 - progress),
+    arcLength,
+    strokeDashoffset: arcLength * (1 - progress),
     thumbX: WHEEL_CENTER + radius * Math.cos(thumbAngle),
     thumbY: WHEEL_CENTER + radius * Math.sin(thumbAngle),
     ticks,

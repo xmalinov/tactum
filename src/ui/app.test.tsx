@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from "preact/test-utils";
 import { describe, expect, it } from "vitest";
 import { App } from "./app";
 import { click, mount, press } from "./test-render";
@@ -38,5 +39,23 @@ describe("App", () => {
 
     press("ArrowDown");
     expect(container.querySelector(".bpm-number")!.textContent).toBe("120");
+  });
+
+  it("changes BPM only once when an arrow is pressed on the wheel", () => {
+    const { container } = mount(<App />);
+    const slider = container.querySelector('[role="slider"]')!;
+
+    act(() => {
+      slider.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowRight",
+          code: "ArrowRight",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+
+    expect(container.querySelector(".bpm-number")!.textContent).toBe("121");
   });
 });

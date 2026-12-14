@@ -13,13 +13,10 @@ describe("wheel geometry", () => {
     expect(wheelProgress(250)).toBe(1);
   });
 
-  it("puts the thumb at the top of the ring at both ends", () => {
+  it("keeps the minimum and maximum BPM at distinct ends of the wheel", () => {
     const min = buildWheelGeometry(30);
     const max = buildWheelGeometry(250);
-    expect(min.thumbX).toBeCloseTo(150, 9);
-    expect(min.thumbY).toBeCloseTo(28, 9);
-    expect(max.thumbX).toBeCloseTo(150, 9);
-    expect(max.thumbY).toBeCloseTo(28, 9);
+    expect(Math.hypot(min.thumbX - max.thumbX, min.thumbY - max.thumbY)).toBeGreaterThan(100);
   });
 
   it("marks ticks up to the current progress", () => {
@@ -31,10 +28,10 @@ describe("wheel geometry", () => {
     expect(end.ticks.every((tick) => tick.active)).toBe(true);
   });
 
-  it("returns an arc circumference for the dash offset", () => {
+  it("returns the open-arc length for the dash offset", () => {
     const geometry = buildWheelGeometry(140);
     expect(geometry.circumference).toBeCloseTo(2 * Math.PI * 122, 9);
-    expect(geometry.strokeDashoffset).toBeCloseTo(geometry.circumference / 2, 9);
+    expect(geometry.strokeDashoffset).toBeCloseTo(geometry.arcLength / 2, 9);
   });
 });
 
@@ -44,14 +41,14 @@ describe("wheel drag", () => {
     expect(shortestAngleDelta(-Math.PI + 0.1, Math.PI - 0.1)).toBeCloseTo(-0.2, 9);
   });
 
-  it("turns a full circle into 180 BPM", () => {
-    const result = bpmFromWheelDrag(100, 2 * Math.PI);
+  it("maps the wheel sweep to the full BPM range", () => {
+    const result = bpmFromWheelDrag(30, (300 * Math.PI) / 180);
     expect(result.accumulated).toBe(250);
     expect(result.bpm).toBe(250);
   });
 
   it("rounds the readout but keeps the fractional accumulator", () => {
-    const result = bpmFromWheelDrag(120, Math.PI / 180);
+    const result = bpmFromWheelDrag(120, ((300 * Math.PI) / 180 / 220) / 2);
     expect(result.accumulated).toBeCloseTo(120.5, 9);
     expect(result.bpm).toBe(121);
   });

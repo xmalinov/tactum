@@ -50,4 +50,26 @@ describe("TempoDisplay", () => {
 
     expect(onStep).toHaveBeenCalledWith(-1);
   });
+
+  it("supports keyboard activation of the BPM buttons", () => {
+    const onStep = vi.fn();
+    const { container } = mount(<TempoDisplay bpm={120} onStep={onStep} />);
+    const plus = container.querySelector('[aria-label="Increase BPM"]')!;
+
+    plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+    expect(onStep).toHaveBeenCalledWith(1);
+  });
+
+  it("steps only once for a pointer click", () => {
+    const onStep = vi.fn();
+    const { container } = mount(<TempoDisplay bpm={120} onStep={onStep} />);
+    const plus = container.querySelector('[aria-label="Increase BPM"]')!;
+
+    plus.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(onStep).toHaveBeenCalledTimes(1);
+    plus.dispatchEvent(new Event("pointerup", { bubbles: true }));
+  });
 });

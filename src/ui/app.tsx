@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "preact/hooks";
+import { useCallback, useMemo, useRef, useState } from "preact/hooks";
 import {
   type BeatAccent,
   clampBpm,
@@ -12,6 +12,7 @@ import { TopBar } from "./components/TopBar";
 import { Transport } from "./components/Transport";
 import { useKeyboardControls } from "./hooks/useKeyboardControls";
 import { useTapTempo } from "./hooks/useTapTempo";
+import { canStartScreenPulse } from "./lib/motion";
 import {
   type TimeSignatureOption,
   beatsOf,
@@ -30,10 +31,15 @@ export function App() {
   const [screenPulseEnabled, setScreenPulseEnabled] = useState(true);
   const [vignetteFlashKey, setVignetteFlashKey] = useState(0);
   const [signatureMenuOpen, setSignatureMenuOpen] = useState(false);
+  const lastScreenPulseAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   const handleBeat = useCallback(
     (_beatIndex: number, isStrong: boolean) => {
-      if (isStrong && screenPulseEnabled) setVignetteFlashKey((key) => key + 1);
+      const now = performance.now();
+      if (isStrong && screenPulseEnabled && canStartScreenPulse(now, lastScreenPulseAtRef.current)) {
+        lastScreenPulseAtRef.current = now;
+        setVignetteFlashKey((key) => key + 1);
+      }
     },
     [screenPulseEnabled],
   );

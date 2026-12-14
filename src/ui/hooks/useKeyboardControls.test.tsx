@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from "preact/test-utils";
 import { describe, expect, it } from "vitest";
 import { mount, press } from "../test-render";
 import { useKeyboardControls } from "./useKeyboardControls";
@@ -8,7 +9,11 @@ function Harness({ log }: { log: string[] }) {
     onToggle: () => log.push("toggle"),
     onStep: (direction) => log.push(`step ${direction}`),
   });
-  return <div />;
+  return (
+    <div>
+      <svg role="slider" tabindex={0} />
+    </div>
+  );
 }
 
 describe("useKeyboardControls", () => {
@@ -19,6 +24,24 @@ describe("useKeyboardControls", () => {
     press("Space");
 
     expect(log).toEqual(["toggle"]);
+  });
+
+  it("does not toggle Space on unrelated focused controls", () => {
+    const log: string[] = [];
+    const { container } = mount(
+      <>
+        <Harness log={log} />
+        <button type="button">Other</button>
+      </>,
+    );
+
+    act(() => {
+      container.querySelector("button")!.dispatchEvent(
+        new KeyboardEvent("keydown", { code: "Space", bubbles: true, cancelable: true }),
+      );
+    });
+
+    expect(log).toEqual([]);
   });
 
   it("steps BPM with arrows", () => {

@@ -8,7 +8,12 @@ export interface KeyboardControlsOptions {
 export function useKeyboardControls({ onToggle, onStep }: KeyboardControlsOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "Space" && event.target === document.body) {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      const isTempoSlider =
+        typeof (target as Element | null)?.closest === "function" &&
+        (target as Element).closest('[role="slider"]') !== null;
+      if (event.code === "Space" && (target === document.body || isTempoSlider)) {
         event.preventDefault();
         onToggle();
       } else if (event.code === "ArrowUp" || event.code === "ArrowRight") {

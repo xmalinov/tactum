@@ -14,6 +14,9 @@ export function StepButtons({ onStep }: StepButtonsProps) {
         type="button"
         class="step-btn"
         onPointerDown={() => startHold(-1)}
+        onClick={(event) => {
+          if (event.detail === 0) onStep(-1);
+        }}
         onPointerUp={stopHold}
         onPointerLeave={stopHold}
         onPointerCancel={stopHold}
@@ -26,6 +29,9 @@ export function StepButtons({ onStep }: StepButtonsProps) {
         type="button"
         class="step-btn"
         onPointerDown={() => startHold(1)}
+        onClick={(event) => {
+          if (event.detail === 0) onStep(1);
+        }}
         onPointerUp={stopHold}
         onPointerLeave={stopHold}
         onPointerCancel={stopHold}

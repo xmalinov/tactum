@@ -61,6 +61,24 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
     lastAngleRef.current = null;
   };
 
+  const handleKeyDown = (event: KeyboardEvent) => {
+    let delta = 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") delta = 1;
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") delta = -1;
+    if (event.key === "PageUp") delta = 10;
+    if (event.key === "PageDown") delta = -10;
+    if (event.key === "Home") {
+      event.preventDefault();
+      onBpmChange(MIN_BPM);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      onBpmChange(MAX_BPM);
+    } else if (delta !== 0) {
+      event.preventDefault();
+      onBpmChange(Math.max(MIN_BPM, Math.min(MAX_BPM, bpm + delta)));
+    }
+  };
+
   return (
     <div class="wheel-container">
       <svg
@@ -71,8 +89,11 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onKeyDown={handleKeyDown}
         role="slider"
+        tabindex={0}
         aria-label="Tempo BPM"
+        aria-valuetext={`${bpm} BPM`}
         aria-valuemin={MIN_BPM}
         aria-valuemax={MAX_BPM}
         aria-valuenow={bpm}
@@ -83,7 +104,7 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
           </filter>
         </defs>
 
-        {isPlaying && pulseTick > 0 && (
+        {isPlaying && pulseTick > 0 && bpm <= 180 && (
           <circle
             key={pulseTick}
             cx="150"
@@ -102,11 +123,18 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
             y1={tick.y1}
             x2={tick.x2}
             y2={tick.y2}
-            stroke={tick.active ? "#FF5500" : "#27272A"}
+            stroke={tick.active ? "#FF5500" : "#5F5F68"}
             stroke-width={tick.isMajor ? "2" : "1.25"}
             stroke-linecap="round"
           />
         ))}
+
+        <text class="wheel-endpoint-label wheel-min-label" x="72" y="286" text-anchor="middle">
+          30
+        </text>
+        <text class="wheel-endpoint-label wheel-max-label" x="228" y="286" text-anchor="middle">
+          250
+        </text>
 
         <circle
           cx="150"
@@ -115,6 +143,8 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
           fill="rgba(20, 20, 24, 0.65)"
           stroke="rgba(255, 255, 255, 0.08)"
           stroke-width="6"
+          stroke-dasharray={`${geometry.arcLength} ${geometry.circumference - geometry.arcLength}`}
+          transform="rotate(120 150 150)"
         />
 
         <circle
@@ -125,9 +155,9 @@ export function TempoWheel({ bpm, isPlaying, pulseTick, onBpmChange, children }:
           stroke="#FF5500"
           stroke-width="6"
           stroke-linecap="round"
-          stroke-dasharray={geometry.circumference}
+          stroke-dasharray={`${geometry.arcLength} ${geometry.circumference}`}
           stroke-dashoffset={geometry.strokeDashoffset}
-          transform="rotate(-90 150 150)"
+          transform="rotate(120 150 150)"
           filter="url(#amber-glow)"
         />
 

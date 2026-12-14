@@ -1,0 +1,154 @@
+import { expect, test } from "@playwright/test";
+
+test("keeps the wheel and seven beat targets inside narrow mobile viewports", async ({ page }) => {
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto("./");
+    await page.getByRole("button", { name: "Time signature" }).click();
+    await page.getByRole("button", { name: "7/8", exact: true }).click();
+
+    const bounds = await page.locator(".wheel-container, .beat-orb-btn").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return { left, right };
+      }),
+    );
+
+    expect(bounds).toHaveLength(8);
+    expect(bounds.every(({ left, right }) => left >= 0 && right <= width)).toBe(true);
+  }
+});
+
+test("changes BPM once when the focused wheel receives an arrow key", async ({ page }) => {
+  await page.goto("./");
+  const wheel = page.getByRole("slider", { name: "Tempo BPM" });
+
+  await wheel.focus();
+  await page.keyboard.press("ArrowRight");
+
+  await expect(page.locator(".bpm-number")).toHaveText("121");
+});
+
+test("Space toggles playback while the wheel has focus", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("slider", { name: "Tempo BPM" }).focus();
+  await page.keyboard.press("Space");
+
+  await expect(page.getByRole("button", { name: "Stop metronome" })).toBeVisible();
+});
+
+test("keeps the controls inside a short mobile viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 480 });
+  await page.goto("./");
+
+  const positions = await page.evaluate(() => {
+    const bounds = (selector: string) => {
+      const { top, bottom } = document.querySelector(selector)!.getBoundingClientRect();
+      return { top, bottom };
+    };
+    return {
+      wheel: bounds(".wheel-container"),
+      controls: bounds(".step-controls"),
+      settings: bounds(".capsules-row"),
+      transport: bounds(".thumb-zone"),
+    };
+  });
+
+  expect(positions.wheel.bottom).toBeLessThanOrEqual(positions.controls.top);
+  expect(positions.controls.bottom).toBeLessThanOrEqual(positions.settings.top);
+  expect(positions.settings.bottom).toBeLessThanOrEqual(positions.transport.top);
+  expect(positions.transport.bottom).toBeLessThanOrEqual(480);
+});
+
+test("reflows the three zones into a short landscape viewport", async ({ page }) => {
+  for (const viewport of [
+    { width: 568, height: 320 },
+    { width: 568, height: 480 },
+    { width: 568, height: 540 },
+    { width: 480, height: 320 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("./");
+
+    const positions = await page.evaluate(() =>
+      [".top-bar", ".wheel-container", ".step-controls", ".capsules-row", ".thumb-zone"].map(
+        (selector) => {
+        const { left, right, top, bottom } = document
+          .querySelector(selector)!
+          .getBoundingClientRect();
+        return { left, right, top, bottom };
+        },
+      ),
+    );
+
+    expect(positions[0]!.right).toBeLessThanOrEqual(positions[1]!.left);
+    expect(positions[1]!.bottom).toBeLessThanOrEqual(positions[2]!.top);
+    expect(positions[2]!.bottom).toBeLessThanOrEqual(positions[3]!.top);
+    expect(positions[1]!.right).toBeLessThanOrEqual(positions[4]!.left);
+    expect(
+      positions.every(({ left, right, top, bottom }) =>
+        left >= 0 &&
+        right <= viewport.width &&
+        top >= 0 &&
+        bottom <= viewport.height,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("keeps seven-beat settings inside a narrow, short portrait viewport", async ({ page }) => {
+  for (const height of [480, 560]) {
+    await page.setViewportSize({ width: 360, height });
+    await page.goto("./");
+    await page.getByRole("button", { name: "Time signature" }).click();
+    await page.getByRole("button", { name: "7/8", exact: true }).click();
+
+    const positions = await page.evaluate(() =>
+      [
+        ".beat-orbs-row",
+        ".wheel-container",
+        ".step-controls",
+        ".capsules-row",
+        ".thumb-zone",
+      ].map((selector) => {
+        const { top, bottom } = document.querySelector(selector)!.getBoundingClientRect();
+        return { top, bottom };
+      }),
+    );
+
+    expect(
+      positions.every(({ top, bottom }) => top >= 0 && bottom <= height),
+    ).toBe(true);
+    for (let index = 0; index < positions.length - 1; index++) {
+      expect(positions[index]!.bottom).toBeLessThanOrEqual(positions[index + 1]!.top);
+    }
+  }
+});
+
+test("keeps inactive beat and tick outlines visible against the dark background", async ({ page }) => {
+  await page.goto("./");
+
+  await expect(page.locator(".beat-orb--preset-strong")).toHaveCSS(
+    "border-top-color",
+    "rgba(255, 85, 0, 0.7)",
+  );
+  await page.getByRole("button", { name: "Beat 1: strong" }).click();
+  await page.getByRole("button", { name: "Beat 1: normal" }).click();
+
+  await expect(page.locator(".beat-orb--preset-mute")).toHaveCSS(
+    "border-top-color",
+    "rgb(95, 95, 104)",
+  );
+  await expect(page.locator('.wheel-svg line:not([stroke="#FF5500"])').first()).toHaveAttribute(
+    "stroke",
+    "#5F5F68",
+  );
+});
+
+test("hides tap animation when reduced motion is requested", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Tap tempo" }).click();
+
+  await expect(page.locator(".tap-ripple")).toHaveCSS("display", "none");
+});
