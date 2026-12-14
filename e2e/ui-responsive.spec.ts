@@ -64,6 +64,30 @@ test("fits four setting capsules on a 320px screen in Russian", async ({ page })
   expect(layout.every((capsule) => !capsule.clipped && capsule.inside)).toBe(true);
 });
 
+test("fits all meter options on a 320px screen and reaches additive presets", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("./");
+  await page.getByRole("button", { name: /^Time signature/ }).click();
+
+  const menu = page.locator("#signature-menu");
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(12);
+  const fits = await menu.evaluate((element) => {
+    const menuRect = element.getBoundingClientRect();
+    if (menuRect.left < 0 || menuRect.right > window.innerWidth) return false;
+    return [...element.querySelectorAll('[role="menuitemradio"]')].every((option) => {
+      const rect = option.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth;
+    });
+  });
+  expect(fits).toBe(true);
+
+  await menu.getByRole("menuitemradio", { name: "7/8 3+2+2", exact: true }).click();
+  await expect(page.locator(".beat-orb")).toHaveCount(7);
+  await expect(page.getByRole("button", { name: "Beat 6: strong" })).toBeVisible();
+});
+
 test("changes BPM once when the focused wheel receives an arrow key", async ({ page }) => {
   await page.goto("./");
   const wheel = page.getByRole("slider", { name: "Tempo BPM" });

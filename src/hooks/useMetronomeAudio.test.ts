@@ -696,6 +696,7 @@ describe("ClickScheduler", () => {
       const ideal = 0.05 + index * interval;
       const driftSeconds = Math.abs(times[index]! - ideal);
       expect(driftSeconds).toBeLessThan(0.018);
+      expect(times[index]).toBe(ideal);
     }
     scheduler.stop();
   });

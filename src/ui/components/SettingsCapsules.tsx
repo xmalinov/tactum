@@ -202,7 +202,7 @@ export function SettingsCapsules({
         <div
           ref={signatureMenuRef}
           id="signature-menu"
-          class="popover-menu"
+          class="popover-menu popover-menu--signature"
           role="menu"
           aria-label={t(lang, "timeSignature")}
           onKeyDown={handleSignatureMenuKeyDown}

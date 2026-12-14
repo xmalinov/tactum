@@ -447,6 +447,13 @@ body {
   z-index: 30;
 }
 
+.popover-menu--signature {
+  flex-wrap: wrap;
+  width: min(320px, calc(100vw - 2.5rem));
+  padding: 0.45rem;
+  border-radius: 16px;
+}
+
 .popover-menu--tone,
 .popover-menu--timer {
   left: auto;
