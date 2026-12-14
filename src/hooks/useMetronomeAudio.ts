@@ -5,7 +5,7 @@ import {
   subdivisionStepSeconds,
 } from "../audio/timing";
 
-export type SoundType = "wood" | "pulse" | "click";
+export type SoundType = "wood" | "pulse" | "click" | "sample";
 export type Subdivision = 1 | 2 | 3 | 4;
 export type BeatAccent = "strong" | "normal" | "mute";
 
@@ -73,8 +73,34 @@ interface Timbre {
 
 interface ScheduledClick {
   time: number;
-  oscillator: OscillatorNode;
+  source: AudioScheduledSourceNode;
   envelope: GainNode;
+}
+
+interface SampleBuffers {
+  accent: AudioBuffer;
+  normal: AudioBuffer;
+}
+
+type BufferLoader = (context: AudioContext) => Promise<SampleBuffers>;
+
+const SAMPLE_URLS = {
+  accent: "audio/PrimaryClick.wav",
+  normal: "audio/SecondaryClick.wav",
+} as const;
+
+async function decodeSample(context: AudioContext, path: string): Promise<AudioBuffer> {
+  const url = `${import.meta.env.BASE_URL}${path}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Sample request failed: ${url}`);
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+function loadSampleBuffers(context: AudioContext): Promise<SampleBuffers> {
+  return Promise.all([
+    decodeSample(context, SAMPLE_URLS.accent),
+    decodeSample(context, SAMPLE_URLS.normal),
+  ]).then(([accent, normal]) => ({ accent, normal }));
 }
 
 interface PendingBeat {
@@ -83,7 +109,9 @@ interface PendingBeat {
   accent: BeatAccent;
 }
 
-const TIMBRES: Record<SoundType, Timbre> = {
+type SynthSoundType = Exclude<SoundType, "sample">;
+
+const TIMBRES: Record<SynthSoundType, Timbre> = {
   wood: {
     frequency: 950,
     decay: 0.07,
@@ -123,11 +151,15 @@ export class ClickScheduler {
   private lookaheadSeconds = LOOKAHEAD_SECONDS;
   private lastBeatsPerBar: number | null = null;
   private lastSubdivision: Subdivision | null = null;
+  private samples: SampleBuffers | null = null;
+  private samplesPromise: Promise<SampleBuffers> | null = null;
+  private samplesFailed = false;
 
   constructor(
     private readonly readSettings: () => SchedulerSettings,
     private readonly emitBeat: (beat: number, accent: BeatAccent, isStrong: boolean) => void,
     private readonly createContext: () => AudioContext = () => new AudioContext(),
+    private readonly loadBuffers: BufferLoader = loadSampleBuffers,
   ) {}
 
   get isRunning(): boolean {
@@ -148,6 +180,14 @@ export class ClickScheduler {
     try {
       const context = this.context ?? (this.context = this.createContext());
       if (context.state !== "running") await context.resume();
+      this.samplesFailed = false;
+      if (this.readSettings().soundType === "sample") {
+        try {
+          await this.ensureSamples();
+        } catch (error) {
+          console.warn("Sample load failed, falling back to synth", error);
+        }
+      }
       if (!this.running || generation !== this.generation) return;
       this.beatIndex = 0;
       this.lastBeatsPerBar = null;
@@ -179,7 +219,37 @@ export class ClickScheduler {
     this.stop();
     const context = this.context;
     this.context = null;
+    this.samples = null;
+    this.samplesPromise = null;
+    this.samplesFailed = false;
     if (context) void context.close().catch(() => undefined);
+  }
+
+  private ensureSamples(): Promise<SampleBuffers> {
+    if (this.samples) return Promise.resolve(this.samples);
+    if (!this.samplesPromise) {
+      const context = this.context;
+      if (!context) return Promise.reject(new Error("Audio context is not ready"));
+      this.samplesPromise = this.loadBuffers(context).then(
+        (buffers) => {
+          this.samples = buffers;
+          return buffers;
+        },
+        (error: unknown) => {
+          this.samplesPromise = null;
+          this.samplesFailed = true;
+          throw error;
+        },
+      );
+    }
+    return this.samplesPromise;
+  }
+
+  private warmSamples(): void {
+    if (this.samples || this.samplesPromise || this.samplesFailed) return;
+    void this.ensureSamples().catch((error: unknown) => {
+      console.warn("Sample load failed, falling back to synth", error);
+    });
   }
 
   /** Emits the latest beat whose audio time has passed, dropping stale bursts. */
@@ -203,6 +273,7 @@ export class ClickScheduler {
 
     const now = context.currentTime;
     const initial = this.readSettings();
+    if (initial.soundType === "sample") this.warmSamples();
     const beatsPerBar = Math.max(1, initial.beatsPerBar);
     const gridChanged =
       this.lastBeatsPerBar !== null &&
@@ -258,15 +329,25 @@ export class ClickScheduler {
   }
 
   private cancelClicks(afterTime: number): void {
+    const now = this.context?.currentTime ?? 0;
     for (const click of this.scheduledClicks) {
       if (click.time <= afterTime) continue;
       this.scheduledClicks.delete(click);
       try {
-        click.oscillator.stop();
+        if (click.time <= now) {
+          // Fade already sounding clicks so stopping mid-tail does not pop.
+          const param = click.envelope.gain;
+          param.setValueAtTime(param.value, now);
+          param.linearRampToValueAtTime(0, now + 0.005);
+          click.source.stop(now + 0.005);
+          // onended disconnects the nodes once the fade finishes.
+          continue;
+        }
+        click.source.stop();
       } catch {
         // already stopped or never started
       }
-      click.oscillator.disconnect();
+      click.source.disconnect();
       click.envelope.disconnect();
     }
   }
@@ -280,9 +361,22 @@ export class ClickScheduler {
     const context = this.context;
     if (!context) return;
 
-    const timbre = TIMBRES[soundType];
-    const pitch = level === "accent" ? 1.5 : level === "sub" ? 0.8 : 1;
     const levelGain = level === "accent" ? 1 : level === "sub" ? 0.35 : 0.7;
+    let synthType: SynthSoundType;
+    if (soundType === "sample") {
+      const buffer = level === "accent" ? this.samples?.accent : this.samples?.normal;
+      if (buffer) {
+        this.playSample(time, buffer, levelGain, volume);
+        return;
+      }
+      // Keep sounding while the sample files are loading or unavailable.
+      synthType = "wood";
+    } else {
+      synthType = soundType;
+    }
+
+    const timbre = TIMBRES[synthType];
+    const pitch = level === "accent" ? 1.5 : level === "sub" ? 0.8 : 1;
     const amplitude = timbre.gain * levelGain * Math.max(0, Math.min(1, volume));
     if (amplitude <= 0) return;
     const when = Math.max(time, context.currentTime);
@@ -300,7 +394,7 @@ export class ClickScheduler {
       oscillator.start(when);
       oscillator.stop(when + timbre.decay + 0.02);
 
-      const click: ScheduledClick = { time: when, oscillator, envelope };
+      const click: ScheduledClick = { time: when, source: oscillator, envelope };
       this.scheduledClicks.add(click);
       oscillator.onended = () => {
         this.scheduledClicks.delete(click);
@@ -308,6 +402,35 @@ export class ClickScheduler {
         envelope.disconnect();
       };
     }
+  }
+
+  private playSample(
+    time: number,
+    buffer: AudioBuffer,
+    levelGain: number,
+    volume: number,
+  ): void {
+    const context = this.context;
+    if (!context) return;
+
+    const amplitude = levelGain * Math.max(0, Math.min(1, volume));
+    if (amplitude <= 0) return;
+    const when = Math.max(time, context.currentTime);
+    const source = context.createBufferSource();
+    const envelope = context.createGain();
+    source.buffer = buffer;
+    envelope.gain.setValueAtTime(amplitude, when);
+    source.connect(envelope);
+    envelope.connect(context.destination);
+    source.start(when);
+
+    const click: ScheduledClick = { time: when, source, envelope };
+    this.scheduledClicks.add(click);
+    source.onended = () => {
+      this.scheduledClicks.delete(click);
+      source.disconnect();
+      envelope.disconnect();
+    };
   }
 }
 

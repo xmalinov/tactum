@@ -77,6 +77,13 @@ describe("SettingsCapsules", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("labels the sample timbre on the capsule", () => {
+    const { container } = mount(<SettingsCapsules {...baseProps} soundType="sample" />);
+    expect(container.querySelector('[aria-label="Sound timbre, Sample"]')!.textContent).toContain(
+      "Sample",
+    );
+  });
+
   it("cycles subdivision", () => {
     const onCycleSubdivision = vi.fn();
     const { container } = mount(
@@ -106,8 +113,11 @@ describe("SettingsCapsules", () => {
     expect(dialog).not.toBeNull();
     expect(document.activeElement?.textContent).toBe("Wood");
 
+    expect(dialog.querySelectorAll(".tone-option")).toHaveLength(4);
     click(dialog.querySelectorAll(".tone-option")[1]!);
     expect(onSelectSound).toHaveBeenCalledWith("pulse");
+    click(dialog.querySelectorAll(".tone-option")[3]!);
+    expect(onSelectSound).toHaveBeenCalledWith("sample");
 
     const slider = dialog.querySelector('input[type="range"]') as HTMLInputElement;
     expect(slider.value).toBe("80");

@@ -40,6 +40,13 @@ describe("settings storage", () => {
     expect(loadSettings()).toEqual(settings);
   });
 
+  it("accepts and restores the sample timbre", () => {
+    const settings = { ...createDefaultSettings("en"), soundType: "sample" as const };
+    saveSettings(settings);
+    expect(loadSettings().soundType).toBe("sample");
+    expect(validateSettings({ soundType: "sample" }).soundType).toBe("sample");
+  });
+
   it("falls back to defaults for broken JSON or wrong shape", () => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, "{not json");
     expect(loadSettings().bpm).toBe(120);

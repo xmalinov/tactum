@@ -65,7 +65,10 @@ export function validateSettings(value: unknown): Settings {
       ? raw.subdivision
       : defaults.subdivision;
   const soundType: SoundType =
-    raw.soundType === "wood" || raw.soundType === "pulse" || raw.soundType === "click"
+    raw.soundType === "wood" ||
+    raw.soundType === "pulse" ||
+    raw.soundType === "click" ||
+    raw.soundType === "sample"
       ? raw.soundType
       : defaults.soundType;
   const bpm =

@@ -58,6 +58,24 @@ class FakeOscillator {
   }
 }
 
+class FakeBufferSource {
+  buffer: AudioBuffer | null = null;
+  onended: (() => void) | null = null;
+  started: number | null = null;
+  stopped: number | null = null;
+
+  connect(): void {}
+  disconnect(): void {}
+
+  start(time = 0): void {
+    this.started = time;
+  }
+
+  stop(time = 0): void {
+    this.stopped = time;
+  }
+}
+
 class FakeGain {
   gain = new FakeAudioParam();
 
@@ -70,12 +88,19 @@ class FakeAudioContext {
   state: AudioContextState = "running";
   readonly destination = {} as AudioDestinationNode;
   readonly oscillators: FakeOscillator[] = [];
+  readonly bufferSources: FakeBufferSource[] = [];
   readonly gains: FakeGain[] = [];
 
   createOscillator(): FakeOscillator {
     const oscillator = new FakeOscillator();
     this.oscillators.push(oscillator);
     return oscillator;
+  }
+
+  createBufferSource(): FakeBufferSource {
+    const source = new FakeBufferSource();
+    this.bufferSources.push(source);
+    return source;
   }
 
   createGain(): FakeGain {
@@ -111,7 +136,21 @@ interface BeatEvent {
   isStrong: boolean;
 }
 
-function createHarness(overrides: Partial<SchedulerSettings> = {}) {
+interface SampleBuffers {
+  accent: AudioBuffer;
+  normal: AudioBuffer;
+}
+
+type BufferLoader = (context: AudioContext) => Promise<SampleBuffers>;
+
+function createBuffers(): SampleBuffers {
+  return {
+    accent: { name: "accent" } as unknown as AudioBuffer,
+    normal: { name: "normal" } as unknown as AudioBuffer,
+  };
+}
+
+function createHarness(overrides: Partial<SchedulerSettings> = {}, loadBuffers?: BufferLoader) {
   const context = new FakeAudioContext();
   const settings: SchedulerSettings = {
     bpm: 120,
@@ -128,8 +167,22 @@ function createHarness(overrides: Partial<SchedulerSettings> = {}) {
     () => settings,
     (beat, accent, isStrong) => beats.push({ beat, accent, isStrong }),
     () => context as unknown as AudioContext,
+    loadBuffers,
   );
   return { context, settings, beats, scheduler };
+}
+
+function deferredLoader() {
+  let resolve!: (buffers: SampleBuffers) => void;
+  let reject!: (error: Error) => void;
+  const loader = vi.fn(
+    () =>
+      new Promise<SampleBuffers>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      }),
+  );
+  return { loader, resolve: (buffers: SampleBuffers) => resolve(buffers), reject: (error: Error) => reject(error) };
 }
 
 function advance(context: FakeAudioContext, ms: number): void {
@@ -455,6 +508,146 @@ describe("ClickScheduler", () => {
     expect(beats[0]).toEqual({ beat: 0, accent: "strong", isStrong: true });
     expect(beats[1]).toEqual({ beat: 0, accent: "strong", isStrong: true });
     scheduler.stop();
+  });
+
+  it("plays accent, beat and subdivision samples with level gains", async () => {
+    const buffers = createBuffers();
+    const { context, scheduler } = createHarness(
+      {
+        bpm: 60,
+        subdivision: 2,
+        soundType: "sample",
+        volume: 0.5,
+      },
+      () => Promise.resolve(buffers),
+    );
+    await scheduler.start();
+    expect(context.bufferSources).toHaveLength(2);
+    expect(context.oscillators).toHaveLength(0);
+
+    const [accent, sub] = context.bufferSources;
+    expect(accent!.buffer).toBe(buffers.accent);
+    expect(accent!.started).toBeCloseTo(0.05, 9);
+    expect(context.gains[0]!.gain.value).toBeCloseTo(0.5, 9);
+    expect(sub!.buffer).toBe(buffers.normal);
+    expect(sub!.started).toBeCloseTo(0.55, 9);
+    expect(context.gains[1]!.gain.value).toBeCloseTo(0.175, 9);
+
+    for (let i = 0; i < 40; i++) advance(context, 25);
+    const beat = context.bufferSources[2]!;
+    expect(beat.buffer).toBe(buffers.normal);
+    expect(beat.started).toBeCloseTo(1.05, 9);
+    expect(context.gains[2]!.gain.value).toBeCloseTo(0.35, 9);
+    scheduler.stop();
+  });
+
+  it("decodes samples once per context across restarts", async () => {
+    const buffers = createBuffers();
+    const loader = vi.fn(() => Promise.resolve(buffers));
+    const { context, scheduler } = createHarness({ soundType: "sample" }, loader);
+    await scheduler.start();
+    scheduler.stop();
+    await scheduler.start();
+    expect(loader).toHaveBeenCalledOnce();
+    expect(context.bufferSources.length).toBeGreaterThan(0);
+    scheduler.stop();
+  });
+
+  it("waits for sample loading before scheduling the first beat", async () => {
+    const { loader, resolve } = deferredLoader();
+    const { context, scheduler } = createHarness({ soundType: "sample" }, loader);
+    const started = scheduler.start();
+    await Promise.resolve();
+    expect(context.bufferSources).toHaveLength(0);
+    expect(context.oscillators).toHaveLength(0);
+
+    resolve(createBuffers());
+    await started;
+    expect(context.bufferSources).toHaveLength(1);
+    expect(context.bufferSources[0]!.started).toBeCloseTo(0.05, 9);
+    scheduler.stop();
+  });
+
+  it("falls back to the wood synth when sample loading fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const loader = vi.fn(() => Promise.reject(new Error("network")));
+    const { context, scheduler } = createHarness({ soundType: "sample" }, loader);
+    await scheduler.start();
+    expect(context.bufferSources).toHaveLength(0);
+    expect(context.oscillators.length).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalled();
+    scheduler.stop();
+    warn.mockRestore();
+  });
+
+  it("falls back to wood while samples load after switching timbre mid-play", async () => {
+    const { loader, resolve } = deferredLoader();
+    const { context, settings, scheduler } = createHarness({ bpm: 240, soundType: "wood" }, loader);
+    await scheduler.start();
+    settings.soundType = "sample";
+    for (let i = 0; i < 12; i++) advance(context, 25);
+    expect(context.bufferSources).toHaveLength(0);
+    expect(context.oscillators.length).toBeGreaterThan(0);
+
+    resolve(createBuffers());
+    await Promise.resolve();
+    for (let i = 0; i < 24; i++) advance(context, 25);
+    expect(context.bufferSources.length).toBeGreaterThan(0);
+    scheduler.stop();
+  });
+
+  it("keeps wood without retry storm when mid-play sample loading fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let reject!: (error: Error) => void;
+    const loader = vi.fn(
+      () =>
+        new Promise<SampleBuffers>((_, rej) => {
+          reject = rej;
+        }),
+    );
+    const { context, settings, scheduler } = createHarness(
+      { bpm: 240, soundType: "wood" },
+      loader,
+    );
+    await scheduler.start();
+    settings.soundType = "sample";
+    advance(context, 25);
+    reject(new Error("network"));
+    await Promise.resolve();
+    for (let i = 0; i < 24; i++) advance(context, 25);
+
+    expect(context.bufferSources).toHaveLength(0);
+    expect(context.oscillators.length).toBeGreaterThan(0);
+    expect(loader).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalled();
+    scheduler.stop();
+    warn.mockRestore();
+  });
+
+  it("fades sounding samples and stops future ones on stop", async () => {
+    const { context, scheduler } = createHarness(
+      { bpm: 60, soundType: "sample" },
+      () => Promise.resolve(createBuffers()),
+    );
+    await scheduler.start();
+    for (let i = 0; i < 40; i++) advance(context, 25);
+    expect(context.bufferSources).toHaveLength(2);
+
+    scheduler.stop();
+    expect(context.bufferSources[0]!.stopped).toBeCloseTo(1.005, 9);
+    expect(context.gains[0]!.gain.value).toBe(0);
+    expect(context.bufferSources[1]!.stopped).toBe(0);
+  });
+
+  it("does not schedule clicks when stopped during sample loading", async () => {
+    const { loader, resolve } = deferredLoader();
+    const { context, scheduler } = createHarness({ soundType: "sample" }, loader);
+    const started = scheduler.start();
+    scheduler.stop();
+    resolve(createBuffers());
+    await started;
+    expect(context.bufferSources).toHaveLength(0);
+    expect(context.oscillators).toHaveLength(0);
   });
 
   it("emits beat events with accent information", async () => {

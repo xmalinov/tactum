@@ -41,7 +41,7 @@
 - **Компактные настройки под кольцом (3 кнопки-капсулы):**
   1. Размер (`4/4`, `3/4`, `6/8`, `5/4`, `7/8`) с компактным всплывающим меню выбора.
   2. Длительность / деления (`1/4`, `1/8`, `Trip`, `1/16`).
-  3. Тембр (`Wood`, `Pulse`, `Click`): кнопка открывает поповер с выбором тембра, громкостью и переключателем mute. Поповер закрывается по Escape и клику снаружи.
+  3. Тембр (`Wood`, `Pulse`, `Click`, `Sample`): кнопка открывает поповер с выбором тембра, громкостью и переключателем mute. Поповер закрывается по Escape и клику снаружи. `Sample` играет встроенные сэмплы из `public/audio/`: акцентный на сильную долю, обычный на остальные доли и поддоли (поддоля тише). Пункт не меняет раскладку: четвёртая кнопка встаёт в существующий ряд `.tone-options`.
 
 ### В. Нижняя зона (Thumb Zone)
 - Прижата к низу экрана с учётом `env(safe-area-inset-bottom)`.
@@ -56,4 +56,4 @@
 - `src/ui/app.tsx` - композиция экрана: состояние и обработчики, без разметки отдельных зон.
 - `src/ui/components/` - зоны и атомы: `TopBar`, `BeatOrbs`, `TempoWheel`, `TempoDisplay`, `StepButtons`, `SettingsCapsules`, `Transport`, `IconButton`, `icons`.
 - `src/ui/lib/` - чистая логика: `tempo`, `pattern`, `wheel`.
-- `src/hooks/useMetronomeAudio.ts` - `ClickScheduler` и синтез Wood/Pulse/Click, Wake Lock.
+- `src/hooks/useMetronomeAudio.ts` - `ClickScheduler`, синтез Wood/Pulse/Click, проигрывание сэмплов Sample (`public/audio/`), Wake Lock.

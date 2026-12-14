@@ -19,5 +19,7 @@ describe("i18n", () => {
     expect(t("en", "bpmValue", { bpm: 120 })).toBe("120 BPM");
     expect(t("ru", "timeSignatureValue", { value: "4/4" })).toBe("Размер такта, 4/4");
     expect(t("en", "beatLabel", { beat: 2, accent: "mute" })).toBe("Beat 2: mute");
+    expect(t("en", "soundSample")).toBe("Sample");
+    expect(t("ru", "soundSample")).toBe("Сэмпл");
   });
 });

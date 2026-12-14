@@ -57,6 +57,34 @@ test("switches language and adjusts timbre, volume and mute", async ({ page }) =
   await expect(dialog).toBeHidden();
 });
 
+test("selects the sample timbre, loads both click files and restores it after reload", async ({
+  page,
+}) => {
+  const wavResponses: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith(".wav")) wavResponses.push(`${response.status()} ${response.url()}`);
+  });
+
+  await page.goto("./");
+  await page.getByRole("button", { name: "Sound timbre, Wood" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Sample", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sound timbre, Sample" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sound timbre, Sample" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Start metronome" }).click();
+  await expect(page.getByRole("button", { name: "Stop metronome" })).toBeVisible();
+  await expect.poll(() => wavResponses.length).toBe(2);
+  expect(wavResponses.every((entry) => entry.startsWith("200 "))).toBe(true);
+  expect(wavResponses.some((entry) => entry.endsWith("/tactum/audio/PrimaryClick.wav"))).toBe(true);
+  expect(wavResponses.some((entry) => entry.endsWith("/tactum/audio/SecondaryClick.wav"))).toBe(true);
+  await page.getByRole("button", { name: "Stop metronome" }).click();
+});
+
 test("registers a service worker and loads offline after the first visit", async ({
   page,
   context,

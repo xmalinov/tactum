@@ -22,6 +22,7 @@ export const SOUND_TYPES: { value: SoundType; labelKey: TranslationKey }[] = [
   { value: "wood", labelKey: "soundWood" },
   { value: "pulse", labelKey: "soundPulse" },
   { value: "click", labelKey: "soundClick" },
+  { value: "sample", labelKey: "soundSample" },
 ];
 
 export function beatsOf(label: TimeSignatureOption): number {

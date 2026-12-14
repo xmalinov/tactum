@@ -19,6 +19,33 @@ test("keeps the wheel and seven beat targets inside narrow mobile viewports", as
   }
 });
 
+test("fits four timbre options in the tone popover on a 320px screen in Russian", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Language: EN" }).click();
+  await page.getByRole("button", { name: "Тембр, Дерево" }).click();
+
+  const options = page.locator("#tone-popover .tone-option");
+  await expect(options).toHaveCount(4);
+  const layout = await options.evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      const popover = element.closest("#tone-popover")!.getBoundingClientRect();
+      return {
+        clipped: element.scrollWidth > element.clientWidth,
+        inside:
+          rect.left >= popover.left &&
+          rect.right <= popover.right &&
+          rect.left >= 0 &&
+          rect.right <= window.innerWidth,
+      };
+    }),
+  );
+  expect(layout.every((option) => !option.clipped && option.inside)).toBe(true);
+});
+
 test("changes BPM once when the focused wheel receives an arrow key", async ({ page }) => {
   await page.goto("./");
   const wheel = page.getByRole("slider", { name: "Tempo BPM" });
