@@ -6,7 +6,9 @@
 
 - Причина падений `deploy`: `actions/deploy-pages@v5` листает артефакты сразу после `actions/upload-pages-artifact@v5`; свежий `github-pages` ещё не виден (в логе `Found 1 artifact(s)` - только `dist`), дальше `No artifacts named "github-pages"`. Повтор `--failed` усугублял: второй артефакт `github-pages` в том же run давал `Multiple artifacts named ... count is 2`.
 - `.github/workflows/ci.yml`: `upload-pages-artifact` и `deploy-pages` используют имя `github-pages-${{ github.run_attempt }}`, `dist` загружается с `overwrite: true`, в `deploy` добавлено `actions: read`; шаг `Wait for pages artifact` опрашивает артефакты run через `gh api` до 60 с и ждёт 5 с перед деплоем. `grep -Fx` без `-q` и `|| true` у `gh api` - чтобы не рвать пайп под `pipefail` и переживать временные ошибки API.
-- Правка workflow применена пользователем: агенту `.github/**` закрыт политикой `opencode.json`. Проверка на живом push в `main` не выполнена. Первый тест `useMetronomeAudio.test.ts` на `vi.waitFor` для `warn` уже в `35f1923`.
+- Правка workflow применена пользователем: агенту `.github/**` закрыт политикой `opencode.json`. Первый тест `useMetronomeAudio.test.ts` на `vi.waitFor` для `warn` уже в `35f1923`.
+- Проверка на `main`: push `063f747` упал на `verify` (флак E2E `smoke.spec.ts`: после reload не найден `Sound timbre, Sample`), перезапуск `49475117332 --failed` прошёл целиком: `verify: success`, `Wait for pages artifact` и `deploy: success`.
+- `e2e/smoke.spec.ts`: перед `reload` тесты BPM/размера и Sample ждут сохранения настроек в `localStorage` через `expect.poll`; убрана гонка между записью эффектом и перезагрузкой. Гейты: `typecheck`, `lint`, `test`, `build`, `test:e2e` (18) зелёные.
 
 ## 2026-12-14. Редизайн: тёмный минимализм
 

@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function expectPersisted(page: Page, fragment: string) {
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("tactum.settings") ?? ""))
+    .toContain(fragment);
+}
 
 test("starts and stops with the button and Space", async ({ page }) => {
   await page.goto("./");
@@ -28,6 +34,7 @@ test("changes BPM and meter and restores them after reload", async ({ page }) =>
   await page.getByRole("menuitemradio", { name: "3/4", exact: true }).click();
   await expect(page.locator(".beat-orb")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Time signature, 3/4" })).toBeVisible();
+  await expectPersisted(page, '"bpm":121');
 
   await page.reload();
   await expect(page.locator(".bpm-number")).toHaveText("121");
@@ -88,6 +95,7 @@ test("selects the sample timbre, loads both click files and restores it after re
   await expect(page.getByRole("button", { name: "Sound timbre, Sample" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expectPersisted(page, '"soundType":"sample"');
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Sound timbre, Sample" })).toBeVisible();
