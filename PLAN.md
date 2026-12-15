@@ -25,3 +25,4 @@
 
 - **T-12 (вручную). CI и деплой.** Проверить workflow: гейты, e2e, публикация на GitHub Pages из main, корректный base path и 404 на прямых ссылках. Требуется push в `main` и проверка GitHub Pages. REQ-12. Зависит от T-11.
 - **T-14 (вручную). Приёмка.** Точность против эталонного метронома на 60 и 180 bpm, 3 минуты; Lighthouse PWA и a11y; проверка iOS Safari и Android Chrome. Зависит от T-11, T-13.
+- **T-19 (вручную). Устойчивый деплой.** `deploy` падал с `No artifacts named "github-pages"` из-за гонки: `deploy-pages` запрашивает список артефактов раньше, чем свежий `github-pages` становится виден. Имена артефактов привязаны к `github.run_attempt` (`github-pages-<attempt>`), `dist` загружается с `overwrite: true`, перед деплоем шаг ждёт появления артефакта через API run и даёт запас 5 с. Перезапуск `--failed` больше не плодит дубли `github-pages`. Проверка: push в `main`, зелёные `Wait for pages artifact` и `deploy`. REQ-12. Зависит от T-12.

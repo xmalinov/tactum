@@ -2,6 +2,12 @@
 
 > Внешняя память между сессиями. Новая запись сверху.
 
+## 2026-12-15. Устойчивый деплой CI (T-19)
+
+- Причина падений `deploy`: `actions/deploy-pages@v5` листает артефакты сразу после `actions/upload-pages-artifact@v5`; свежий `github-pages` ещё не виден (в логе `Found 1 artifact(s)` - только `dist`), дальше `No artifacts named "github-pages"`. Повтор `--failed` усугублял: второй артефакт `github-pages` в том же run давал `Multiple artifacts named ... count is 2`.
+- `.github/workflows/ci.yml`: `upload-pages-artifact` и `deploy-pages` используют имя `github-pages-${{ github.run_attempt }}`, `dist` загружается с `overwrite: true`, в `deploy` добавлено `actions: read`; шаг `Wait for pages artifact` опрашивает артефакты run через `gh api` до 60 с и ждёт 5 с перед деплоем. `grep -Fx` без `-q` и `|| true` у `gh api` - чтобы не рвать пайп под `pipefail` и переживать временные ошибки API.
+- Правка workflow применена пользователем: агенту `.github/**` закрыт политикой `opencode.json`. Проверка на живом push в `main` не выполнена. Первый тест `useMetronomeAudio.test.ts` на `vi.waitFor` для `warn` уже в `35f1923`.
+
 ## 2026-12-14. Редизайн: тёмный минимализм
 
 - `docs/design.md`: визуальный язык переписан на тёмный минимализм. Плоские поверхности `#060607` -> `#0f0f12` -> `#16161a` -> `#1d1d22`, без `backdrop-filter`. Акцент `#FF5500` только как состояние; свечение у маркера, активной сильной доли и play во время игры. BPM системным шрифтом весом 200 с `tabular-nums`, mono для таймера, TAP/START, границ шкалы, языка и термина.
